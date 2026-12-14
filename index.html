@@ -1,0 +1,1933 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0620">
+<meta name="description" content="Crown Clash — a TikTok LIVE interactive game overlay. Comment RED or BLUE, gift roses to attack, push the crown into the enemy pit!">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crown Clash">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>CROWN CLASH — TikTok LIVE Game</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #050510;
+    font-family: ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+    color: #fff;
+    overscroll-behavior: none;
+    touch-action: manipulation; /* no double-tap zoom / scroll fighting the game */
+  }
+  body { display: flex; align-items: center; justify-content: center; height: 100vh; height: 100dvh; background:
+    radial-gradient(1200px 800px at 50% 30%, #1b1240 0%, #050510 65%); }
+  .stage {
+    position: relative;
+    width: min(100vw, 56.25vh);
+    height: min(100vh, 177.78vw);
+    width: min(100vw, 56.25dvh);   /* dvh: stays exact under mobile browser chrome */
+    height: min(100dvh, 177.78vw);
+    aspect-ratio: 9 / 16;
+    box-shadow: 0 0 70px rgba(0,0,0,.75);
+    background: #0b0620;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .control-ui { user-select: none; }
+  body.ui-hidden .control-ui { display: none !important; }
+
+  /* floating quick controls (bottom-right, above ticker area) */
+  .side-controls {
+    position: absolute; right: max(10px, env(safe-area-inset-right)); bottom: max(10.2%, env(safe-area-inset-bottom)); z-index: 30;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .side-controls button {
+    width: 48px; height: 48px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+    background: rgba(8,8,24,.72); color: #fff; font-size: 22px; cursor: pointer;
+    backdrop-filter: blur(6px); line-height: 1;
+  }
+  .side-controls button.off { opacity: .45; filter: grayscale(1); }
+  .side-controls button:active { transform: scale(.92); }
+
+  /* demo / simulate panel */
+  #panel {
+    position: absolute; left: max(10px, env(safe-area-inset-left)); bottom: max(8.2%, env(safe-area-inset-bottom)); z-index: 25;
+    width: min(430px, 72%);
+    max-height: 58%;
+    display: flex; flex-direction: column;
+    background: rgba(7,7,22,.86);
+    border: 2px solid rgba(255,215,80,.55);
+    border-radius: 20px;
+    padding: 12px 12px 10px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 40px rgba(0,0,0,.55);
+  }
+  #panel.hidden { display: none; }
+  .panel-head { display: flex; align-items: center; gap: 8px; }
+  .panel-head strong { font-size: clamp(14px, 2.2vw, 19px); letter-spacing: .4px; }
+  .panel-head .spacer { flex: 1; }
+  #wsStatus { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+    background: #33234d; border: 1px solid rgba(255,255,255,.25); white-space: nowrap; }
+  #wsStatus.live { background: #6d1220; border-color: #ff5b73; }
+  #btnCollapse {
+    width: 32px; height: 32px; border-radius: 10px; border: 1px solid rgba(255,255,255,.3);
+    background: rgba(255,255,255,.08); color: #fff; font-size: 16px; cursor: pointer; flex: none;
+  }
+  #panelBody { overflow-y: auto; padding-right: 2px; }
+  #panel.collapsed #panelBody { display: none; }
+  .plabel {
+    margin: 11px 2px 6px; font-size: 11px; font-weight: 900; letter-spacing: 1.6px;
+    color: #ffd75e; text-transform: uppercase;
+  }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .grid.two { grid-template-columns: repeat(2, 1fr); }
+  .gbtn {
+    border: 0; border-radius: 14px; padding: 9px 4px 8px; cursor: pointer; color: #fff;
+    font-family: inherit; font-weight: 900; font-size: clamp(12px, 1.9vw, 16px);
+    line-height: 1.15; text-shadow: 0 1px 3px rgba(0,0,0,.5);
+    box-shadow: 0 4px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .gbtn small { display: block; font-size: 10px; font-weight: 700; opacity: .85; margin-top: 2px; }
+  .gbtn:active { transform: translateY(3px) scale(.97); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+  .g-rose   { background: linear-gradient(160deg,#ff5f8f,#d81b52); }
+  .g-light  { background: linear-gradient(160deg,#ffb340,#e8710a); }
+  .g-rocket { background: linear-gradient(160deg,#5b8cff,#2743c7); }
+  .g-dragon { background: linear-gradient(160deg,#2ecc8f,#0b7a55); }
+  .g-meteor { background: linear-gradient(160deg,#b06bff,#6d28c9); }
+  .g-nuke   { background: linear-gradient(160deg,#ffd75e,#ff8a1e 55%,#e81c5c); }
+  .g-heart  { background: linear-gradient(160deg,#ff7ba9,#c4184f); }
+  .g-follow { background: linear-gradient(160deg,#31c5e8,#1769c9); }
+  .g-red    { background: linear-gradient(160deg,#ff6b5e,#c41e1e); }
+  .g-blue   { background: linear-gradient(160deg,#5e9bff,#1e4ec4); }
+  .g-share  { background: linear-gradient(160deg,#3ee08d,#0e9b63); }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; font-weight: 800; }
+  .toggles label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .toggles input { width: 17px; height: 17px; accent-color: #ffd75e; cursor: pointer; }
+  .hint { margin: 9px 2px 2px; font-size: 11.5px; line-height: 1.45; color: rgba(255,255,255,.72); font-weight: 700; }
+  .hint b { color: #ffd75e; }
+
+  /* phones: bigger touch targets, panel leaves room for the side buttons */
+  @media (max-width: 640px) {
+    #panel { width: calc(100% - 86px); max-height: 54%; }
+    .gbtn { padding: 12px 4px 11px; font-size: 14px; }
+    .side-controls button { width: 52px; height: 52px; font-size: 24px; }
+    #btnCollapse { width: 38px; height: 38px; }
+    .toggles label { padding: 4px 0; }
+  }
+  @media (pointer: coarse) {
+    .side-controls button { width: 52px; height: 52px; }
+    .gbtn, .toggles input { touch-action: manipulation; }
+  }
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="game" width="1080" height="1920" aria-label="Crown Clash game overlay"></canvas>
+
+  <div class="side-controls control-ui">
+    <button id="btnSound" type="button" title="Mute / unmute (M)">🔊</button>
+    <button id="btnBots" type="button" title="Toggle demo bots">🤖</button>
+    <button id="btnPanel" type="button" title="Show / hide simulate panel">🎮</button>
+  </div>
+
+  <section id="panel" class="control-ui" aria-label="Simulate panel">
+    <div class="panel-head">
+      <strong>🎮 DEMO / SIMULATE</strong>
+      <span class="spacer"></span>
+      <span id="wsStatus">DEMO MODE</span>
+      <button id="btnCollapse" type="button" title="Collapse panel">–</button>
+    </div>
+    <div id="panelBody">
+      <div class="plabel">🎁 Gifts — test every tier</div>
+      <div class="grid">
+        <button type="button" class="gbtn g-rose"   data-sim="rose">🌹 Send Rose<small>1 coin · key 1</small></button>
+        <button type="button" class="gbtn g-light"  data-sim="lightning">⚡ Lightning<small>25 coins · key 2</small></button>
+        <button type="button" class="gbtn g-rocket" data-sim="rocket">🚀 Rockets<small>75 coins · key 3</small></button>
+        <button type="button" class="gbtn g-dragon" data-sim="dragon">🐉 Dragon<small>299 coins · key 4</small></button>
+        <button type="button" class="gbtn g-meteor" data-sim="meteor">☄️ Meteor<small>750 coins · key 5</small></button>
+        <button type="button" class="gbtn g-nuke"   data-sim="galaxy">👑 Galaxy<small>1000 coins · key 6</small></button>
+      </div>
+      <div class="plabel">❤️ Free actions</div>
+      <div class="grid">
+        <button type="button" class="gbtn g-heart"  data-sim="likes5">❤️ 5 Likes<small>tap to push</small></button>
+        <button type="button" class="gbtn g-heart"  data-sim="likes100">❤️ 100 Likes<small>milestone · key L</small></button>
+        <button type="button" class="gbtn g-follow" data-sim="follower">👋 New Follower<small>key F</small></button>
+        <button type="button" class="gbtn g-blue"   data-sim="blue">💬 Comment BLUE<small>key B</small></button>
+        <button type="button" class="gbtn g-red"    data-sim="red">💬 Comment RED<small>key N</small></button>
+        <button type="button" class="gbtn g-share"  data-sim="share">↗️ Share<small>boost x2 · key S</small></button>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="chkBots" checked> 🤖 Demo bots</label>
+        <label><input type="checkbox" id="chkSound" checked> 🔊 Sound</label>
+        <label><input type="checkbox" id="chkTTS"> 🗣️ TTS shout-outs</label>
+      </div>
+      <p class="hint"><b>Keys:</b> 1–6 gifts · L = 100 likes · F follower · B/N = comment BLUE/RED ·
+        S share · M mute · T TTS · H hide all UI (stream-clean).
+        Same user gifting 3× in 10s triggers <b>COMBO x3 🔥</b>.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   CROWN CLASH — TikTok LIVE overlay (1080 × 1920)
+   EDIT THE CONFIG BELOW — this is the ONLY place you need to change to
+   reconnect a websocket, move gift tiers, change round length, etc.
+   ===================================================================== */
+const CONFIG = {
+  // WebSocket URL of your TikTok LIVE connector / bridge.
+  // Leave "" (empty) for pure DEMO MODE (no connection, bots + panel only).
+  // Plain JSON websockets:  ws://localhost:8080
+  // Socket.IO connectors (e.g. TikTokLiveConnector web example) also work:
+  // set wsMode: "socketio" and use e.g. ws://localhost:8080/socket.io/?EIO=4&transport=websocket
+  wsUrl: "",
+  wsMode: "auto",            // "auto" | "plain" | "socketio"
+
+  roundSeconds: 75,          // battle length (60–90 recommended)
+  countdownSeconds: 3,
+  celebrateSeconds: 6.5,
+  winAt: 92,                 // crown progress (of 100) that drops it in the enemy pit
+
+  soundOn: true,             // synthesized SFX (no audio files needed)
+  ttsOn: false,              // text-to-speech "Thank you, Mia!" — off by default
+  botsOnStart: true,         // demo bots keep the screen alive before real viewers arrive
+  stopBotsWhenReal: true,    // bots fade out once real websocket viewers arrive
+  likeThreshold: 100,        // likes per milestone push + heart rain
+  maxVisiblePerTeam: 25,     // fighters drawn; extras merge into the crowd counter
+};
+
+/* URL overrides (handy for OBS sources):
+   ?clean=1        hide all DOM controls (stream-clean frame)
+   ?bots=0         start with bots off
+   ?muted=1        start muted
+   ?tts=1          start with TTS on
+   ?ws=wss://…     websocket URL override
+   ?round=60       round length override                                   */
+const _qs = new URLSearchParams(location.search);
+if (_qs.has("ws")) CONFIG.wsUrl = _qs.get("ws");
+if (_qs.has("round")) CONFIG.roundSeconds = Math.max(10, parseInt(_qs.get("round"), 10) || CONFIG.roundSeconds);
+if (_qs.get("bots") === "0") CONFIG.botsOnStart = false;
+if (_qs.get("muted") === "1") CONFIG.soundOn = false;
+if (_qs.get("tts") === "1") CONFIG.ttsOn = true;
+if (_qs.get("clean") === "1") document.body.classList.add("ui-hidden");
+
+/* ---------------- constants & helpers ---------------- */
+const W = 1080, H = 1920;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const FONT = '"Baloo 2","Fredoka","Arial Rounded MT Bold","Trebuchet MS","Arial Black",system-ui,sans-serif';
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randi = (a, b) => Math.floor(rand(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const other = t => t === "red" ? "blue" : "red";
+const TEAM = {
+  red:  { name: "RED",  main: "#ff4757", dark: "#a3152a", light: "#ff8f9b", glow: "rgba(255,71,87,.55)" },
+  blue: { name: "BLUE", main: "#3b9dff", dark: "#1450a3", light: "#8fc6ff", glow: "rgba(59,157,255,.55)" },
+};
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+function cleanName(raw) {
+  let n = String(raw == null ? "" : raw).replace(/^@+/, "").replace(/\s+/g, " ").trim();
+  if (!n) n = "Someone";
+  return n.length > 22 ? n.slice(0, 22) : n;
+}
+function fmtNum(n) {
+  n = Math.round(n);
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
+  return n.toLocaleString("en-US");
+}
+function rr(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function text(str, x, y, o = {}) {
+  const size = o.size || 28;
+  ctx.save();
+  ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+  ctx.font = (o.weight || 900) + " " + size + "px " + FONT;
+  ctx.textAlign = o.align || "center"; ctx.textBaseline = o.baseline || "middle";
+  if (o.stroke !== false) {
+    ctx.lineJoin = "round"; ctx.lineWidth = o.lw || Math.max(2, size / 5.5);
+    ctx.strokeStyle = o.strokeColor || "rgba(10,4,24,.78)";
+    ctx.strokeText(str, x, y);
+  }
+  if (o.glow) { ctx.shadowColor = o.glow; ctx.shadowBlur = o.glowBlur || 18; }
+  ctx.fillStyle = o.color || "#fff";
+  ctx.fillText(str, x, y);
+  ctx.restore();
+}
+function fitSize(str, maxW, startSize, weight) {
+  let s = startSize;
+  ctx.font = (weight || 900) + " " + s + "px " + FONT;
+  while (s > 10 && ctx.measureText(str).width > maxW) { s -= 2; ctx.font = (weight || 900) + " " + s + "px " + FONT; }
+  return s;
+}
+function truncate(str, maxCh) { return str.length > maxCh ? str.slice(0, maxCh - 1) + "…" : str; }
+
+/* ---------------- game state ---------------- */
+let T = 0; // wall-clock seconds (respects slow-mo only via effects below)
+const G = {
+  phase: "countdown", phaseT: 0, roundTimeLeft: CONFIG.roundSeconds,
+  roundNum: 1, wins: { red: 0, blue: 0 },
+  crownPos: 0, crownVel: 0,          // -100..100, + = RED is winning (crown pushed right)
+  players: new Map(),                // key -> fighter
+  session: new Map(),                // key -> {name, avatarUrl, coins, gifts, team} (persists across rounds)
+  seq: 0,
+  tickers: [], particles: [], floaters: [], bolts: [], rockets: [], meteors: [], dragon: null,
+  banner: null, thank: null, king: null,
+  shake: 0, flash: 0, slowUntil: 0, timeScale: 1, crownPulse: 0,
+  likeTotal: 0, likeCarry: 0,
+  shareBoostUntil: { red: 0, blue: 0 },
+  comebackTeam: null, lastComebackSay: 0,
+  winner: null, loser: null, mvp: null, celebrateFxT: 0,
+  lastGiftFx: new Map(), giftTimes: new Map(), pendingStreaks: new Map(),
+  botsOn: CONFIG.botsOnStart, botsPresence: CONFIG.botsOnStart ? 1 : 0,
+  nextBotAt: 1.4, hasReal: false, realAnnounced: false,
+  lastCount: 99, windPhase: rand(0, 9),
+  lastFollowSay: -9, lastTTS: -9,
+};
+const SKINS = ["#ffd9b3", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffe3c8"];
+const HAIR  = ["#2b2118", "#5b3a1e", "#c98a2d", "#111111", "#7a4a21", "#d9d9d9", "#e75480"];
+
+/* crowd backdrop: rows of silhouetted heads in a stand (pre-generated) */
+const CROWD = [];
+for (let r = 0; r < 4; r++)
+  for (let x = 34; x < W - 20; x += rand(44, 58))
+    CROWD.push({ x: x + rand(-7, 7), y: 398 + r * 47 + rand(-4, 4), r: rand(11, 15), p: rand(0, 6.28), c: Math.random() < .5 ? "#ff4757" : "#3b9dff" });
+
+/* ---------------- players ---------------- */
+function teamPlayers(team) { return [...G.players.values()].filter(p => p.team === team); }
+function visibleRoster(team) {
+  return teamPlayers(team)
+    .sort((a, b) => ((b.spotlightUntil > T) - (a.spotlightUntil > T)) || (a.seq - b.seq))
+    .slice(0, CONFIG.maxVisiblePerTeam);
+}
+function smallerTeam() { return teamPlayers("red").length <= teamPlayers("blue").length ? "red" : "blue"; }
+function losingTeam() { return G.crownPos > 18 ? "blue" : G.crownPos < -18 ? "red" : null; }
+
+function ensurePlayer(rawName, teamHint, opts = {}) {
+  const name = cleanName(opts.displayName || rawName);
+  const key = name.toLowerCase();
+  let p = G.players.get(key);
+  if (p) {
+    if (opts.avatarUrl) p.avatarUrl = opts.avatarUrl;
+    if (teamHint && teamHint !== p.team && opts.switchTeam !== false) {
+      p.team = teamHint; p.seq = ++G.seq; p.justSpawned = true;
+      const idx = teamPlayers(teamHint).length;
+      p.x = teamHint === "red" ? rand(90, 260) : rand(820, 990); p.y = 1450;
+      if (opts.onJoin) opts.onJoin(p, true, false);
+    }
+    p.lastActive = T;
+    return p;
+  }
+  const h = hashStr(key);
+  const team = (teamHint === "red" || teamHint === "blue") ? teamHint : smallerTeam();
+  p = {
+    key, name, team, isBot: !!opts.isBot, avatarUrl: opts.avatarUrl || null,
+    hue: h % 360, skin: SKINS[h % SKINS.length], hair: HAIR[(h >> 3) % HAIR.length], hairStyle: h % 3,
+    seq: ++G.seq, justSpawned: true, lastActive: T,
+    x: team === "red" ? rand(80, 300) : rand(780, 1000), y: 1480, kx: 0, ky: 0,
+    row: 0, col: 0, scale: 1, phase: (h % 100) / 100 * 6.28,
+    energy: 0.6, attackUntil: 0, spotlightUntil: 0,
+    roundPts: 0, roundCoins: 0, pieUntil: 0, pieDone: false, lastComboAt: -9,
+    fallDir: team === "red" ? -1 : 1,
+  };
+  G.players.set(key, p);
+  if (opts.onJoin) opts.onJoin(p, false, true);
+  return p;
+}
+function addSessionGift(p, coins) {
+  let s = G.session.get(p.key);
+  if (!s) { s = { key: p.key, name: p.name, avatarUrl: p.avatarUrl, team: p.team, coins: 0, gifts: 0 }; G.session.set(p.key, s); }
+  s.coins += coins; s.gifts += 1; s.team = p.team; if (p.avatarUrl) s.avatarUrl = p.avatarUrl;
+}
+function sessionLeaders() { return [...G.session.values()].filter(s => s.coins > 0).sort((a, b) => b.coins - a.coins).slice(0, 3); }
+
+function addTicker(str, color = "#ffffff") {
+  if (G.tickers.length && G.tickers[0].text === str) return;
+  G.tickers.unshift({ text: str, color, t: T });
+  if (G.tickers.length > 6) G.tickers.pop();
+}
+function say(title, sub, color = "#ffd75e", dur = 2.2) {
+  G.banner = { title, sub: sub || "", color, start: T, until: T + dur, dur };
+}
+function floater(x, y, str, color = "#fff", size = 34) {
+  G.floaters.push({ x, y, str, color, size, t: T, life: 1.5 });
+  if (G.floaters.length > 24) G.floaters.shift();
+}
+function spawnPop(p, str, color) { floater(p.x, p.y - 130 * p.scale, str, color || TEAM[p.team].light, 30); }
+
+/* ---------------- particles & effects ---------------- */
+function addParticle(o) {
+  if (G.particles.length > 850) G.particles.splice(0, G.particles.length - 850);
+  G.particles.push(Object.assign({ x: 0, y: 0, vx: 0, vy: 0, life: 1, max: 1, size: 6, color: "#fff",
+    rot: rand(0, 6.28), vr: rand(-4, 4), grav: 0, drag: 0, type: "spark", grow: 0 }, o));
+}
+function burst(x, y, n, colors, type, speed = 320, life = .8, size = 6, grav = 500) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, Math.PI * 2), s = rand(speed * .25, speed);
+    addParticle({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: rand(life * .5, life),
+      max: life, size: rand(size * .5, size * 1.4), color: pick(colors), type, grav, drag: 1.2 });
+  }
+}
+function confetti(x, y, n, team) {
+  const cols = ["#ffd75e", "#ffffff", TEAM[team].main, TEAM[team].light, "#b06bff"];
+  for (let i = 0; i < n; i++) {
+    const a = rand(-Math.PI * .85, -Math.PI * .15), s = rand(380, 760);
+    addParticle({ x: x + rand(-40, 40), y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      life: rand(.9, 1.8), max: 1.8, size: rand(6, 12), color: pick(cols), type: "confetti", grav: 620, drag: .6 });
+  }
+}
+function ring(x, y, color, size = 10, grow = 260, life = .45) {
+  addParticle({ x, y, life, max: life, size, color, type: "ring", grow });
+}
+function explosionAt(x, y, s = 1, team = "red") {
+  burst(x, y, Math.round(26 * s), ["#ffd75e", "#ff8a1e", "#ff4757", "#ffffff"], "spark", 520 * s, .7, 7 * s, 300);
+  burst(x, y, Math.round(10 * s), ["#8d8da8", "#5b5b75"], "smoke", 130 * s, 1.1, 16 * s, -120);
+  ring(x, y, "#ffd75e", 12 * s, 340 * s, .5);
+  G.shake = Math.min(46, G.shake + 10 * s);
+}
+function heartRain(n) {
+  for (let i = 0; i < n; i++) addParticle({ x: rand(30, W - 30), y: rand(240, 420), vx: rand(-25, 25), vy: rand(90, 210),
+    life: rand(1.2, 2.2), max: 2.2, size: rand(11, 22), color: pick(["#ff5f8f", "#ff8fb3", "#ff2e63"]), type: "heart", grav: 60 });
+}
+function petalBurst(x, y, team, n = 26) {
+  for (let i = 0; i < n; i++) {
+    const dir = team === "red" ? 1 : -1, a = rand(-.9, .9) - (dir > 0 ? 0 : Math.PI);
+    addParticle({ x, y, vx: Math.cos(a) * rand(140, 420), vy: Math.sin(a) * rand(140, 420) - 120,
+      life: rand(.7, 1.3), max: 1.3, size: rand(7, 13), color: pick(["#ff5f8f", "#ff8fb3", "#e81c5c", "#ffc2d4"]),
+      type: "petal", grav: 330, drag: 1.4 });
+  }
+}
+function makeBolt(x1, y1, x2, y2, color) {
+  const pts = [], seg = 7;
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg, off = i === 0 || i === seg ? 0 : rand(-34, 34) * (1 - Math.abs(t - .5) * 1.2);
+    pts.push({ x: lerp(x1, x2, t) + off, y: lerp(y1, y2, t) });
+  }
+  G.bolts.push({ pts, color, life: .22, max: .22 });
+  if (G.bolts.length > 14) G.bolts.shift();
+}
+function launchRocket(team, fromX, fromY) {
+  const tx = team === "red" ? rand(860, 1000) : rand(80, 220); // red attacks blue pit (right) & vice-versa
+  G.rockets.push({ x: fromX, y: fromY, vx: (tx - fromX) * rand(.7, 1), vy: rand(-760, -560), tx, ty: rand(980, 1160), team, trailT: 0 });
+}
+function launchMeteor(team) {
+  const tx = team === "red" ? rand(830, 1010) : rand(70, 250);
+  const dir = team === "red" ? 1 : -1;
+  G.meteors.push({ x: 540 - dir * rand(480, 640), y: rand(240, 380), vx: dir * rand(620, 860), vy: rand(560, 780), tx, ty: rand(960, 1140), team });
+}
+function crownScreenX() { return lerp(185, 895, (G.crownPos + 100) / 200); }
+function pitX(team) { return team === "red" ? 100 : 980; } // team's OWN pit
+
+/* ---------------- audio (synthesized, no files) ---------------- */
+let AC = null, noiseBuf = null;
+const lastSound = {};
+function unlockAudio() {
+  try {
+    if (!AC) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      AC = new Ctx();
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 1, AC.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (AC.state === "suspended") AC.resume().catch(() => {});
+  } catch (e) { /* audio is optional */ }
+}
+document.addEventListener("pointerdown", unlockAudio, { passive: true });
+document.addEventListener("keydown", unlockAudio);
+function tone(freq, dur, type = "square", gain = .12, slideTo = null, delay = 0) {
+  if (!AC || !CONFIG.soundOn) return;
+  const t0 = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+  g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
+  o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + .02);
+}
+function noise(dur, freq, gain = .2, delay = 0, q = .8) {
+  if (!AC || !CONFIG.soundOn || !noiseBuf) return;
+  const t0 = AC.currentTime + delay;
+  const src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq; f.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(gain, t0); g.gain.exponentialRampToValueAtTime(.001, t0 + dur);
+  src.connect(f).connect(g).connect(AC.destination); src.start(t0); src.stop(t0 + dur + .02);
+}
+function sfx(kind, tier = 0) {
+  if (!CONFIG.soundOn || !AC) return;
+  const now = performance.now();
+  const gap = kind === "pop" ? 90 : 180;
+  if (lastSound[kind] && now - lastSound[kind] < gap) return;
+  lastSound[kind] = now;
+  try {
+    if (kind === "pop") { tone(520 + tier * 140, .09, "square", .10, 900 + tier * 120); tone(880 + tier * 80, .07, "sine", .08, null, .03); }
+    else if (kind === "thunder") { noise(.4, 900, .22); tone(110, .35, "sawtooth", .12, 45); tone(1400, .12, "square", .05, 300, .02); }
+    else if (kind === "rocket") { noise(.5, 1600, .12, 0, 2); tone(220, .45, "sawtooth", .07, 720); }
+    else if (kind === "dragon") { tone(90, .6, "sawtooth", .16, 55); tone(130, .5, "square", .10, 70, .08); noise(.55, 700, .14, .05); }
+    else if (kind === "explosion") { noise(.9, 500, .30); tone(130, .8, "sine", .28, 28); tone(60, .9, "triangle", .22, 24, .05); }
+    else if (kind === "chirp") { tone(740, .09, "sine", .10, 1180); tone(990, .12, "sine", .10, 1480, .09); }
+    else if (kind === "beep") { tone(440, .12, "square", .12); }
+    else if (kind === "go") { tone(880, .3, "square", .14, 1320); }
+    else if (kind === "fanfare") { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, .22, "triangle", .16, null, i * .13)); }
+    else if (kind === "heart") { tone(660, .06, "sine", .05, 990); }
+  } catch (e) { /* ignore */ }
+}
+let lastTTSName = "";
+function ttsThank(name, giftName) {
+  if (!CONFIG.ttsOn || !("speechSynthesis" in window)) return;
+  if (T - G.lastTTS < 3.5 && name === lastTTSName) return;
+  G.lastTTS = T; lastTTSName = name;
+  try {
+    const u = new SpeechSynthesisUtterance("Thank you, " + name + ", for the " + giftName + "!");
+    u.rate = 1.05; u.pitch = 1.1; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------------- crown push economy ---------------- */
+function isLosing(team) { return losingTeam() === team; }
+function applyCrownPush(team, pow, opts = {}) {
+  let amount = pow;
+  const comeback = isLosing(team);
+  if (comeback) amount *= 2;
+  if (T < G.shareBoostUntil[team]) amount *= 2; // SHARE BOOST x2
+  amount = Math.min(amount, 48);
+  const dir = team === "red" ? 1 : -1;
+  G.crownPos = clamp(G.crownPos + dir * amount * .55, -99, 99);
+  G.crownVel = clamp(G.crownVel + dir * amount * .16, -34, 34);
+  G.crownPulse = 1;
+  if (comeback && !opts.quiet && T - G.lastComebackSay > 4) {
+    G.lastComebackSay = T;
+    floater(crownScreenX(), 800, "COMEBACK x2 🔥", "#ffd75e", 42);
+  }
+  return amount;
+}
+function stealProgress(team, frac) {
+  // pull the crown back toward centre by frac of the ENEMY's current lead
+  if (team === "red" && G.crownPos < 0) { const s = -G.crownPos * frac; G.crownPos += s; return s; }
+  if (team === "blue" && G.crownPos > 0) { const s = G.crownPos * frac; G.crownPos -= s; return s; }
+  return 0;
+}
+function creditPlayer(p, powBase, coins) {
+  const pts = Math.round(coins + powBase * 3);
+  p.roundPts += pts; p.roundCoins += coins;
+  return pts;
+}
+
+/* gift tiers: keyed off VALUE (diamondCount × repeatCount), never the name */
+const TIERS = [
+  { min: 1,    name: "ROSE ATTACK",     emoji: "🌹", pow: 2.4 },
+  { min: 10,   name: "LIGHTNING STORM", emoji: "⚡", pow: 6 },
+  { min: 50,   name: "ROCKET BARRAGE",  emoji: "🚀", pow: 10 },
+  { min: 100,  name: "DRAGON CANNON",   emoji: "🐉", pow: 14 },
+  { min: 500,  name: "METEOR SHOWER",   emoji: "☄️", pow: 19 },
+  { min: 1000, name: "NUKE",            emoji: "💥", pow: 30 },
+];
+function tierFor(coins) {
+  let idx = 0;
+  for (let i = 0; i < TIERS.length; i++) if (coins >= TIERS[i].min) idx = i;
+  return idx;
+}
+function scaledPow(tierIdx, coins) {
+  const t = TIERS[tierIdx];
+  return t.pow * (0.8 + 0.2 * Math.min(2, coins / t.min));
+}
+function enemyTarget(team) {
+  const foes = visibleRoster(other(team));
+  if (foes.length) { const f = pick(foes); return { x: f.x, y: f.y - 80 * f.scale }; }
+  return { x: pitX(other(team)), y: 1040 };
+}
+
+function triggerGiftFX(tierIdx, p, o) {
+  const tier = TIERS[tierIdx], enemy = other(p.team);
+  const cx = crownScreenX();
+  p.attackUntil = T + .8; p.energy = 1; p.spotlightUntil = T + 6;
+  creditPlayer(p, o.powBase || 0, o.coinsCredit || 0);
+  addSessionGift(p, o.coinsCredit || 0);
+  // steal first (dragon/meteor/nuke claw back enemy progress), then the shove
+  let stolen = 0;
+  if (tierIdx === 3) stolen = stealProgress(p.team, .08);
+  else if (tierIdx === 4) stolen = stealProgress(p.team, .15);
+  else if (tierIdx === 5) stolen = stealProgress(p.team, .10);
+  const applied = applyCrownPush(p.team, o.powBase || 0, { quiet: o.quiet });
+  if (stolen > 0.5 && !o.quiet) floater(cx, 700, "STOLE " + Math.round(stolen) + "% PROGRESS!", "#ffd75e", 36);
+  if (!o.quiet) floater(cx, 860, tier.emoji + " +" + Math.round(applied), TEAM[p.team].light, 40);
+
+  // thank-you banner (~3s, big, centred) — replaced/extended by rapid gifts
+  G.thank = { name: p.name, avatarUrl: p.avatarUrl, giftName: o.giftName, coins: o.displayCoins,
+    tierIdx, team: p.team, start: T, until: T + 3 };
+  if (o.complete !== false) addTicker("@" + p.name + " sent " + o.giftName + " " + tier.emoji + " (" + fmtNum(o.displayCoins) + " 🪙)", TEAM[p.team].light);
+  ttsThank(p.name, o.giftName);
+
+  // --- tier spectacle (skipped/reduced when throttled) ---
+  const fx = o.quiet ? 0 : 1;
+  if (tierIdx === 0) {
+    if (fx) petalBurst(p.x, p.y - 70 * p.scale, p.team, 24);
+    const t = enemyTarget(p.team);
+    makeBolt(t.x + rand(-30, 30), 210, t.x, t.y, TEAM[p.team].light);
+    ring(p.x, p.y - 70 * p.scale, "#ff5f8f", 8, 150, .35);
+    sfx("pop", 0);
+  } else if (tierIdx === 1) {
+    for (let i = 0; i < 5 * fx; i++) {
+      const t = enemyTarget(p.team);
+      makeBolt(t.x + rand(-90, 90), 200, t.x + rand(-40, 40), t.y + rand(-20, 40), "#ffe27a");
+    }
+    knockBack(enemy, 130);
+    burst(cx, 900, 18 * fx, ["#ffe27a", "#ffb340", "#ffffff"], "spark", 420, .5, 6);
+    G.shake = Math.min(30, G.shake + 11);
+    sfx("thunder");
+  } else if (tierIdx === 2) {
+    const n = 4 + Math.min(4, Math.round(o.displayCoins / 25));
+    for (let i = 0; i < n * fx; i++) launchRocket(p.team, p.x + rand(-30, 30), p.y - 90 * p.scale);
+    if (!fx) launchRocket(p.team, p.x, p.y - 90 * p.scale);
+    knockBack(enemy, 90);
+    sfx("rocket");
+  } else if (tierIdx === 3) {
+    G.dragon = { team: p.team, t: 0, dur: 1.5 };
+    G.slowUntil = T + .5; // 0.5s slow-motion
+    G.shake = Math.min(38, G.shake + 20);
+    knockBack(enemy, 200);
+    sfx("dragon");
+  } else if (tierIdx === 4) {
+    for (let i = 0; i < 9 * fx; i++) setTimeout(() => launchMeteor(p.team), i * 90);
+    knockBack(enemy, 220);
+    G.shake = Math.min(44, G.shake + 24);
+    sfx("explosion");
+  } else if (tierIdx === 5) {
+    G.flash = .9; G.shake = 44;
+    explosionAt(cx, 950, 2.4, p.team);
+    confetti(120, 1150, 60, p.team); confetti(960, 1150, 60, p.team); confetti(540, 500, 70, p.team);
+    G.king = { key: p.key, name: p.name, team: p.team, avatarUrl: p.avatarUrl, until: T + 15, skyUntil: T + 10 };
+    say("💥👑 NUKE!", "@" + p.name + " is the KING/QUEEN of Crown Clash!", "#ffd75e", 3);
+    sfx("explosion"); setTimeout(() => sfx("fanfare"), 350);
+  }
+  return applied;
+}
+function knockBack(team, power) {
+  for (const p of visibleRoster(team)) {
+    const dir = team === "red" ? -1 : 1;
+    p.kx += dir * rand(power * .5, power); p.ky -= rand(0, power * .35);
+  }
+}
+function checkCombo(p, giftName) {
+  const arr = G.giftTimes.get(p.key) || [];
+  if (arr.length >= 3 && T - p.lastComboAt > 3) {
+    p.lastComboAt = T;
+    const lvl = arr.length;
+    const extra = applyCrownPush(p.team, 3 + lvl, {});
+    creditPlayer(p, 3 + lvl, 0);
+    G.shake = Math.min(32, G.shake + 12);
+    burst(p.x, p.y - 80 * p.scale, 30, ["#ffd75e", "#ff8a1e", "#ff4757"], "spark", 460, .7, 7);
+    petalBurst(crownScreenX(), 900, p.team, 18);
+    say("COMBO x" + lvl + " 🔥", "@" + p.name + " x" + lvl + " " + giftName + " — crown shoved +" + Math.round(extra) + "!", "#ff9f2e", 2.4);
+    addTicker("🔥 @" + p.name + " COMBO x" + lvl + "!", "#ff9f2e");
+    sfx("thunder");
+  }
+}
+
+/* ---------------- canonical event handlers ---------------- */
+function markReal(source) {
+  if (source !== "ws") return;
+  if (!G.hasReal) { G.hasReal = true; addTicker("👑 Real viewers connected — demo bots fading out", "#ffd75e"); }
+  G.realAnnounced = true;
+}
+function handleChat(user, comment, source) {
+  markReal(source);
+  const text = String(comment || "");
+  const low = text.toLowerCase();
+  const iRed = low.search(/(!red|\bred\b)/), iBlue = low.search(/(!blue|\bblue\b)/);
+  let explicit = null;
+  if (iRed >= 0 && (iBlue < 0 || iRed < iBlue)) explicit = "red";
+  else if (iBlue >= 0) explicit = "blue";
+  const existed = G.players.has(cleanName(user.name).toLowerCase());
+  const p = ensurePlayer(user.name, explicit, { avatarUrl: user.avatarUrl, displayName: user.displayName, switchTeam: !!explicit });
+  p.energy = 1; p.roundPts += explicit ? 2 : 1;
+  if (!existed) {
+    spawnPop(p, "+ " + TEAM[p.team].name + " SOLDIER", TEAM[p.team].light);
+    addTicker("@" + p.name + " joined " + TEAM[p.team].name + "!", TEAM[p.team].light);
+  } else if (explicit && p.justSpawned) { // team switch
+    spawnPop(p, TEAM[p.team].name + "!", TEAM[p.team].light);
+    burst(p.x, p.y - 80, 10, [TEAM[p.team].main, "#fff"], "spark", 260, .5, 5);
+  }
+  p.justSpawned = false;
+  return p;
+}
+function handleLike(user, count, source) {
+  markReal(source);
+  count = clamp(Math.round(count) || 1, 1, 5000);
+  const p = user && user.name ? G.players.get(cleanName(user.name).toLowerCase()) : null;
+  if (p) { p.energy = Math.min(1, p.energy + .25); }
+  // visible hearts for every like-burst (capped)
+  const hearts = Math.min(count, 26);
+  for (let i = 0; i < hearts; i++) addParticle({ x: rand(50, W - 50), y: rand(1500, 1800), vx: rand(-30, 30), vy: rand(-240, -130),
+    life: rand(1, 1.8), max: 1.8, size: rand(12, 24), color: pick(["#ff5f8f", "#ff2e63", "#ff8fb3"]), type: "heart", grav: -30 });
+  G.likeTotal += count; G.likeCarry += count;
+  sfx("heart");
+  while (G.likeCarry >= CONFIG.likeThreshold) {
+    G.likeCarry -= CONFIG.likeThreshold;
+    heartRain(44);
+    // tiny push: both teams pulse, liker's team (or current leader) gets the nudge
+    const pushTeam = p ? p.team : (G.crownPos > 0 ? "red" : G.crownPos < 0 ? "blue" : pick(["red", "blue"]));
+    applyCrownPush(pushTeam, 1.6, { quiet: true });
+    for (const f of G.players.values()) f.roundPts += 1;
+    floater(540, 640, "❤️ " + fmtNum(CONFIG.likeThreshold) + " LIKES! +PUSH", "#ff5f8f", 44);
+    addTicker("❤️ " + fmtNum(CONFIG.likeThreshold) + " likes! Heart rain + push for " + TEAM[pushTeam].name, "#ff8fb3");
+    sfx("pop", 1);
+  }
+  return p;
+}
+function handleFollow(user, source) {
+  markReal(source);
+  const existed = G.players.has(cleanName(user.name).toLowerCase());
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  p.energy = 1; p.spotlightUntil = T + 6; p.roundPts += 3;
+  confetti(p.x, p.y - 90 * p.scale, 20, p.team);
+  spawnPop(p, "👋 NEW SOLDIER!", "#ffd75e");
+  if (T - G.lastFollowSay > 1.4) {
+    G.lastFollowSay = T;
+    say("👋 NEW SOLDIER", "@" + p.name + " joined " + TEAM[p.team].name + "!", TEAM[p.team].light, 2);
+  }
+  addTicker("👋 @" + p.name + " followed — joined " + TEAM[p.team].name, TEAM[p.team].light);
+  sfx("chirp");
+  p.justSpawned = false;
+  return p;
+}
+function handleMember(user, source) { // TikTok "member" = joined the live
+  markReal(source);
+  const existed = G.players.has(cleanName(user.name).toLowerCase());
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  if (!existed) { spawnPop(p, "+ " + TEAM[p.team].name, TEAM[p.team].light); addTicker("👀 @" + p.name + " joined " + TEAM[p.team].name, TEAM[p.team].light); }
+  p.justSpawned = false;
+  return p;
+}
+function handleShare(user, source) {
+  markReal(source);
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  G.shareBoostUntil[p.team] = T + 10;
+  p.energy = 1; p.roundPts += 4;
+  for (const f of teamPlayers(p.team)) f.energy = 1;
+  say("🚀 SHARE BOOST x2", TEAM[p.team].name + " push power doubled for 10s!", TEAM[p.team].main, 2.4);
+  confetti(p.x, p.y - 90 * p.scale, 24, p.team);
+  addTicker("↗️ @" + p.name + " shared — " + TEAM[p.team].name + " SHARE BOOST x2!", TEAM[p.team].light);
+  sfx("pop", 2);
+  p.justSpawned = false;
+  return p;
+}
+function fallbackGiftValue(name) {
+  const n = String(name || "").toLowerCase();
+  if (/galaxy|universe|lion|whale/.test(n)) return 1000;
+  if (/meteor|planet/.test(n)) return 500;
+  if (/dragon|phoenix/.test(n)) return 299;
+  if (/rocket|jet/.test(n)) return 100;
+  if (/tiktok|gg\b|star/.test(n)) return 10;
+  return 1; // rose-tier default
+}
+function handleGift(g, source) {
+  markReal(source);
+  const p = ensurePlayer(g.name, g.teamHint || null, { avatarUrl: g.avatarUrl, displayName: g.displayName });
+  const giftName = String(g.giftName || "Gift");
+  let coinsPer = Math.round(Number(g.diamondCount) || 0);
+  if (coinsPer <= 0) coinsPer = fallbackGiftValue(giftName);
+  const repeatCount = clamp(Math.round(Number(g.repeatCount) || 1), 1, 9999);
+  const totalLatest = coinsPer * repeatCount;
+  const streakKey = p.key + "|" + (g.giftId || giftName.toLowerCase());
+
+  // combo tracking (3 gifts within 10s)
+  const times = (G.giftTimes.get(p.key) || []).filter(t => T - t <= 10);
+  times.push(T); G.giftTimes.set(p.key, times);
+
+  // throttle identical spammy FX (push still counts, particles/sound don't pile up)
+  const fxKey = p.key + "|" + giftName.toLowerCase();
+  const lastFx = G.lastGiftFx.get(fxKey) || -9;
+  const quiet = T - lastFx < .15;
+  if (!quiet) G.lastGiftFx.set(fxKey, T);
+
+  if (g.repeatEnd === false) {
+    // streakable gift in progress: small effect per tap, accumulate; big tier fires once at repeatEnd
+    let pend = G.pendingStreaks.get(streakKey);
+    if (!pend) { pend = { appliedBase: 0, credited: 0, total: 0, at: T }; G.pendingStreaks.set(streakKey, pend); }
+    const microTier = tierFor(coinsPer);
+    const base = scaledPow(microTier, coinsPer);
+    pend.appliedBase += base; pend.credited += coinsPer; pend.total = totalLatest; pend.at = T;
+    triggerGiftFX(microTier, p, { powBase: base, coinsCredit: coinsPer, displayCoins: totalLatest,
+      giftName, quiet, complete: false });
+    checkCombo(p, giftName);
+    return;
+  }
+
+  let pend = null, extraBase, credit;
+  const tierIdx = tierFor(totalLatest);
+  if (g.repeatEnd === true && G.pendingStreaks.has(streakKey)) {
+    pend = G.pendingStreaks.get(streakKey);
+    G.pendingStreaks.delete(streakKey);
+    const desired = scaledPow(tierIdx, totalLatest);
+    extraBase = Math.max(0, desired - pend.appliedBase); // don't double-count micro pushes
+    credit = Math.max(0, totalLatest - pend.credited);
+  } else {
+    extraBase = scaledPow(tierIdx, totalLatest);
+    credit = totalLatest;
+  }
+  triggerGiftFX(tierIdx, p, { powBase: extraBase, coinsCredit: credit, displayCoins: totalLatest,
+    giftName, quiet, complete: true });
+  checkCombo(p, giftName);
+}
+
+/* ---------------- websocket (plain JSON or Socket.IO framing) ---------------- */
+let ws = null, wsRetry = 0;
+function setWsStatus(str, live) {
+  const el = document.getElementById("wsStatus");
+  if (el) { el.textContent = str; el.classList.toggle("live", !!live); }
+}
+function wsIsSocketIO() { return CONFIG.wsMode === "socketio" || /socket\.io/.test(CONFIG.wsUrl || ""); }
+function dispatchSocketEvent(typeRaw, payload) {
+  if (!payload || typeof payload !== "object") return;
+  markReal("ws");
+  const o = payload;
+  const data = (o.data && typeof o.data === "object") ? Object.assign({}, o.data, o) : o;
+  const t = String(typeRaw || o.type || o.event || o.eventName || "").toLowerCase();
+  const user = extractUser(data);
+  const teamHint = extractTeam(data, user);
+  if (user) user.teamHint = teamHint;
+
+  const isGift  = /gift|diamond/.test(t) || data.diamondCount != null || data.giftName != null || data.gift != null;
+  const isLike  = /like/.test(t) || data.likeCount != null;
+  const isShare = /share/.test(t);
+  const isFollow= /follow/.test(t);
+  const isMember= /member|join|audience|viewer/.test(t);
+  const comment = data.comment != null ? data.comment : (data.text != null ? data.text : (data.message != null ? data.message : data.content));
+  const isChat  = /chat|comment|message/.test(t) || (comment != null && !isGift);
+
+  if (isGift && user) {
+    const gft = data.gift && typeof data.gift === "object" ? data.gift : data;
+    handleGift({
+      name: user.name, displayName: user.displayName, avatarUrl: user.avatarUrl, teamHint,
+      giftName: pickVal(gft.giftName, gft.name, data.giftName, "Gift"),
+      diamondCount: pickVal(gft.diamondCount, gft.diamonds, gft.coinCount, gft.coins, data.diamondCount, data.diamonds, data.value),
+      repeatCount: pickVal(gft.repeatCount, gft.repeat, data.repeatCount, 1),
+      repeatEnd: gft.repeatEnd != null ? gft.repeatEnd : (data.repeatEnd != null ? data.repeatEnd : undefined),
+      giftId: pickVal(gft.giftId, gft.id, data.giftId),
+    }, "ws");
+  } else if (isLike && user) {
+    handleLike(user, pickVal(data.likeCount, data.count, data.likes, 1), "ws");
+  } else if (isShare && user) {
+    handleShare(user, "ws");
+  } else if (isFollow && user) {
+    handleFollow(user, "ws");
+  } else if (isChat && user && comment != null) {
+    handleChat(user, comment, "ws");
+  } else if (isMember && user) {
+    handleMember(user, "ws");
+  } else if (user && comment != null) {
+    handleChat(user, comment, "ws");
+  }
+}
+function pickVal() { for (let i = 0; i < arguments.length; i++) if (arguments[i] != null) return arguments[i]; return undefined; }
+function extractTeam(o, user) {
+  const fields = [o.team, o.side, o.color, user && user.team];
+  for (const f of fields) {
+    if (typeof f === "string") { const s = f.toLowerCase(); if (s.includes("red")) return "red"; if (s.includes("blue")) return "blue"; }
+  }
+  return null;
+}
+function extractUser(o) {
+  const u = (o.user && typeof o.user === "object") ? o.user :
+            (o.creator && typeof o.creator === "object") ? o.creator :
+            (o.userInfo && typeof o.userInfo === "object") ? o.userInfo :
+            (o.sender && typeof o.sender === "object") ? o.sender :
+            (o.member && typeof o.member === "object") ? o.member : o;
+  const rawHandle = pickVal(u.uniqueId, u.unique_id, u.username, u.userName, u.handle, o.uniqueId, o.username);
+  const nickname  = pickVal(u.nickname, u.displayName, u.nickName, u.name, o.nickname);
+  const name = rawHandle || nickname;
+  if (!name) return null;
+  const avatarUrl = pickVal(u.avatarUrl, u.profilePictureUrl, u.profilePicture, u.avatar, u.profilePic, u.imageUrl, o.avatarUrl, o.profilePicture);
+  return { name: cleanName(name), displayName: nickname ? String(nickname) : undefined,
+           avatarUrl: avatarUrl ? String(avatarUrl) : undefined };
+}
+function parseSocketRaw(raw) {
+  if (typeof raw !== "string" || !raw) return;
+  const first = raw[0];
+  if (wsIsSocketIO() || (first >= "0" && first <= "4" && raw.length > 1 && (raw[1] === "{" || raw[1] === "["))) {
+    if (first === "2") { try { ws && ws.send("3"); } catch (e) {} return; }       // ping -> pong
+    if (first === "4" && raw[1] === "2") {                                          // socketio event packet
+      try {
+        const arr = JSON.parse(raw.slice(2));
+        if (Array.isArray(arr)) dispatchSocketEvent(arr[0], arr[1]);
+      } catch (e) {}
+      return;
+    }
+    if (first === "0" || first === "4" || first === "1") return;                   // handshake/connect/close acks
+  }
+  let msg;
+  try { msg = JSON.parse(raw); } catch (e) { return; }
+  if (Array.isArray(msg)) { for (const m of msg) parseSocketRaw(JSON.stringify(m)); return; }
+  if (msg && typeof msg === "object") {
+    if (Array.isArray(msg.events)) { for (const ev of msg.events) dispatchSocketEvent(ev.type || ev.event, ev.data ? Object.assign({}, ev.data, ev) : ev); return; }
+    dispatchSocketEvent(msg.type || msg.event || msg.eventName, (msg.data && typeof msg.data === "object") ? Object.assign({}, msg.data, msg) : msg);
+  }
+}
+function connectWS() {
+  if (!CONFIG.wsUrl) { setWsStatus("DEMO MODE", false); return; }
+  setWsStatus("WS CONNECTING…", false);
+  try {
+    ws = new WebSocket(CONFIG.wsUrl);
+  } catch (e) {
+    setWsStatus("WS ERROR", false); scheduleReconnect(); return;
+  }
+  ws.onopen = () => {
+    wsRetry = 0;
+    setWsStatus("● LIVE WS", true);
+    addTicker("🔌 Connected to TikTok LIVE events!", "#7CFC9B");
+    if (wsIsSocketIO()) { try { ws.send("40"); } catch (e) {} }
+  };
+  ws.onmessage = ev => parseSocketRaw(ev.data);
+  ws.onclose = () => { setWsStatus("WS OFFLINE — RETRY", false); scheduleReconnect(); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+function scheduleReconnect() {
+  wsRetry = Math.min(wsRetry + 1, 6);
+  setTimeout(connectWS, 1000 * wsRetry);
+}
+
+/* ---------------- demo bots ---------------- */
+const BOT_NAMES = ["Mia","Leo","Zara","Kenji","Luna","Marco","Nina","Omar","Pip","Quinn","Rosa","Sam","Tara","Umar","Vera","Walt","Xena","Yusuf","Zoe","Felix","Gwen","Hugo","Iris","Jae","Kira","Lars","Mona","Nils"];
+let botNameIdx = 0;
+function spawnBotInitial() {
+  const shuffled = [...BOT_NAMES].sort(() => Math.random() - .5);
+  const n = Math.min(20, shuffled.length);
+  for (let i = 0; i < n; i++) ensurePlayer(shuffled[i], i % 2 === 0 ? "red" : "blue", { isBot: true });
+}
+function nextUnusedBotName() {
+  for (let tries = 0; tries < BOT_NAMES.length; tries++) {
+    botNameIdx = (botNameIdx + 1) % BOT_NAMES.length;
+    if (!G.players.has(BOT_NAMES[botNameIdx].toLowerCase())) return BOT_NAMES[botNameIdx];
+  }
+  return "Fan" + randi(100, 999);
+}
+function updateBots(rawDt) {
+  const target = (G.botsOn && !(G.hasReal && CONFIG.stopBotsWhenReal)) ? 1 : 0;
+  if (G.botsPresence < target) G.botsPresence = Math.min(target, G.botsPresence + rawDt * .5);
+  else if (G.botsPresence > target) G.botsPresence = Math.max(target, G.botsPresence - rawDt * .25);
+  if (target === 0 && G.botsPresence <= .02) {
+    for (const [k, p] of [...G.players.entries()]) if (p.isBot) G.players.delete(k);
+    return;
+  }
+  if (target === 1 && G.botsPresence > .6 && teamPlayers("red").length + teamPlayers("blue").length < 4) spawnBotInitial();
+  if (T < G.nextBotAt || target !== 1 || G.botsPresence < .5) return;
+  G.nextBotAt = T + rand(.7, 2);
+  const bots = [...G.players.values()].filter(p => p.isBot);
+  if (!bots.length) return;
+  const b = pick(bots);
+  const roll = Math.random();
+  if (roll < .34) { // chat / join-ish noise (kept quiet on the ticker)
+    if (Math.random() < .4) handleChat({ name: b.name }, b.team === "red" ? "RED" : "BLUE", "bot");
+    else { b.energy = 1; b.roundPts += 1; }
+  } else if (roll < .62) { // likes
+    handleLike({ name: b.name }, randi(4, 26), "bot");
+  } else if (roll < .72) { // occasional rose from a bot
+    handleGift({ name: b.name, giftName: "Rose", diamondCount: 1, repeatCount: 1, repeatEnd: true }, "bot");
+  } else if (roll < .82) { // a fresh bot soldier trickles in
+    const nm = nextUnusedBotName();
+    if (nm) ensurePlayer(nm, Math.random() < .5 ? "red" : "blue", { isBot: true });
+  } else if (roll < .9) { // energy surge so the crown keeps moving
+    b.energy = 1; b.kx += (b.team === "red" ? 1 : -1) * rand(20, 60);
+  } else {
+    handleLike({ name: b.name }, randi(10, 40), "bot");
+  }
+}
+
+/* ---------------- round flow ---------------- */
+function prepareRound() {
+  G.phase = "countdown"; G.phaseT = 0; G.lastCount = 99;
+  G.crownPos = 0; G.crownVel = 0; G.roundTimeLeft = CONFIG.roundSeconds;
+  G.shareBoostUntil = { red: 0, blue: 0 };
+  G.king = null; G.thank = null; G.banner = null; G.dragon = null;
+  G.rockets = []; G.meteors = []; G.bolts = [];
+  G.pendingStreaks.clear(); G.comebackTeam = null;
+  G.winner = null; G.loser = null; G.mvp = null;
+  for (const p of G.players.values()) { p.roundPts = 0; p.roundCoins = 0; p.pieDone = false; p.pieUntil = 0; p.attackUntil = 0; }
+}
+function startBattle() {
+  G.phase = "battle"; G.phaseT = 0; G.roundTimeLeft = CONFIG.roundSeconds;
+  say("👑 ROUND " + G.roundNum + " — FIGHT!", "Push the crown into the enemy pit!", "#ffd75e", 2);
+  sfx("go");
+}
+function computeMVP() {
+  let best = null;
+  for (const p of G.players.values()) if (!best || p.roundPts > best.roundPts) best = p;
+  return best;
+}
+function endRound(winner) {
+  G.winner = winner; G.loser = other(winner);
+  G.wins[winner]++;
+  G.phase = "celebrate"; G.phaseT = 0; G.celebrateFxT = 0;
+  G.crownPos = clamp(G.crownPos, -92, 92);
+  if (winner === "red") G.crownPos = Math.max(G.crownPos, 60); else G.crownPos = Math.min(G.crownPos, -60);
+  G.crownVel = 0;
+  G.mvp = computeMVP();
+  for (const p of G.players.values()) p.pieDone = false;
+  confetti(winner === "red" ? 900 : 180, 700, 90, winner);
+  say("🏆 " + TEAM[winner].name + " WINS ROUND " + G.roundNum + "!", "Score — RED " + G.wins.red + " : " + G.wins.blue + " BLUE", TEAM[winner].light, 3);
+  addTicker("🏆 " + TEAM[winner].name + " takes round " + G.roundNum + "!", TEAM[winner].light);
+  sfx("fanfare");
+}
+function decideWinnerOnTime() {
+  if (Math.abs(G.crownPos) >= 3) return G.crownPos > 0 ? "red" : "blue";
+  let r = 0, b = 0;
+  for (const p of G.players.values()) { if (p.team === "red") r += p.roundPts; else b += p.roundPts; }
+  if (r !== b) return r > b ? "red" : "blue";
+  return teamPlayers("blue").length > teamPlayers("red").length ? "blue" : "red";
+}
+
+/* ---------------- simulation (demo panel) ---------------- */
+const SIM_USERS = ["Mia", "Leo", "Zara", "NovaStar", "Kenji", "Luna", "Marco"];
+let simIdx = 0, simFanSeq = 0;
+function simUserCtx() {
+  const name = SIM_USERS[simIdx++ % SIM_USERS.length];
+  return { name };
+}
+function simGift(coins, giftName) {
+  unlockAudio();
+  handleGift({ name: simUserCtx().name, giftName, diamondCount: coins, repeatCount: 1, repeatEnd: true }, "simulate");
+}
+function simFollower() {
+  unlockAudio();
+  const pool = ["NewFan", "Poppy", "Rex", "Suki", "Theo", "Uma", "Vince", "Wren"];
+  const name = pool[simFanSeq % pool.length] + (++simFanSeq > pool.length ? simFanSeq : "");
+  handleFollow({ name: cleanName(name) }, "simulate");
+}
+function runSim(action) {
+  switch (action) {
+    case "rose":     simGift(1, "Rose 🌹"); break;
+    case "lightning":simGift(25, "TikTok ⚡"); break;
+    case "rocket":   simGift(75, "Rocket 🚀"); break;
+    case "dragon":   simGift(299, "Dragon 🐉"); break;
+    case "meteor":   simGift(750, "Meteor ☄️"); break;
+    case "galaxy":   simGift(1000, "Galaxy 👑"); break;
+    case "likes5":   unlockAudio(); handleLike({ name: "Someone" }, 5, "simulate"); break;
+    case "likes100": unlockAudio(); handleLike({ name: "Someone" }, 100, "simulate"); break;
+    case "follower": simFollower(); break;
+    case "blue":     unlockAudio(); handleChat(simUserCtx(), "BLUE", "simulate"); break;
+    case "red":      unlockAudio(); handleChat(simUserCtx(), "RED", "simulate"); break;
+    case "share":    unlockAudio(); handleShare(simUserCtx(), "simulate"); break;
+  }
+}
+document.querySelectorAll("[data-sim]").forEach(btn => {
+  btn.addEventListener("click", () => runSim(btn.dataset.sim));
+});
+const SIM_KEYS = { "1": "rose", "2": "lightning", "3": "rocket", "4": "dragon", "5": "meteor", "6": "galaxy",
+  "l": "likes100", "f": "follower", "b": "blue", "n": "red", "s": "share" };
+document.addEventListener("keydown", e => {
+  if (e.repeat && !SIM_KEYS[e.key.toLowerCase()]) return;
+  const k = e.key.toLowerCase();
+  if (k === "h") { document.body.classList.toggle("ui-hidden"); return; }
+  if (k === "m") { toggleSound(); return; }
+  if (k === "t") { toggleTTS(); return; }
+  const act = SIM_KEYS[k];
+  if (act) runSim(act);
+});
+
+/* ---------------- DOM controls ---------------- */
+const btnSound = document.getElementById("btnSound"), btnBots = document.getElementById("btnBots"),
+      btnPanel = document.getElementById("btnPanel"), panel = document.getElementById("panel"),
+      chkBots = document.getElementById("chkBots"), chkSound = document.getElementById("chkSound"),
+      chkTTS = document.getElementById("chkTTS"), btnCollapse = document.getElementById("btnCollapse");
+function syncControlIcons() {
+  btnSound.textContent = CONFIG.soundOn ? "🔊" : "🔇";
+  btnSound.classList.toggle("off", !CONFIG.soundOn);
+  btnBots.classList.toggle("off", !G.botsOn);
+  chkBots.checked = G.botsOn; chkSound.checked = CONFIG.soundOn; chkTTS.checked = CONFIG.ttsOn;
+}
+function toggleSound() { CONFIG.soundOn = !CONFIG.soundOn; if (CONFIG.soundOn) unlockAudio(); syncControlIcons(); }
+function toggleTTS() { CONFIG.ttsOn = !CONFIG.ttsOn; syncControlIcons(); if (CONFIG.ttsOn) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("Crown Clash shout-outs on")); } catch (e) {} } }
+btnSound.addEventListener("click", toggleSound);
+btnBots.addEventListener("click", () => { G.botsOn = !G.botsOn; syncControlIcons(); });
+btnPanel.addEventListener("click", () => panel.classList.toggle("hidden"));
+btnCollapse.addEventListener("click", ev => {
+  panel.classList.toggle("collapsed");
+  ev.currentTarget.textContent = panel.classList.contains("collapsed") ? "+" : "–";
+});
+chkBots.addEventListener("change", () => { G.botsOn = chkBots.checked; syncControlIcons(); });
+chkSound.addEventListener("change", () => { CONFIG.soundOn = chkSound.checked; if (CONFIG.soundOn) unlockAudio(); syncControlIcons(); });
+chkTTS.addEventListener("change", () => { CONFIG.ttsOn = chkTTS.checked; syncControlIcons(); });
+syncControlIcons();
+
+/* phones/touchscreens: start with the panel collapsed so the game fills the screen
+   (tap the + to expand, 🎮 button to hide/show). ?panel=1 forces it open. */
+if (!_qs.has("panel") && window.matchMedia("(max-width: 700px), (pointer: coarse)").matches) {
+  panel.classList.add("collapsed");
+  btnCollapse.textContent = "+";
+}
+
+/* offline/install support when served over HTTPS (e.g. GitHub Pages) or localhost */
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+/* ---------------- update ---------------- */
+function updatePassive(dt) {
+  if (!dt) return;
+  let rp = 0, bp = 0;
+  for (const p of G.players.values()) {
+    const w = p.isBot ? G.botsPresence : 1;
+    if (T < G.shareBoostUntil[p.team]) p.energy = Math.min(1, p.energy + dt * .3);
+    if (p.team === "red") rp += p.energy * w; else bp += p.energy * w;
+  }
+  const rc = Math.max(0, teamPlayers("red").length), bc = Math.max(0, teamPlayers("blue").length);
+  rp += Math.max(0, rc - CONFIG.maxVisiblePerTeam) * .08;
+  bp += Math.max(0, bc - CONFIG.maxVisiblePerTeam) * .08;
+  if (T < G.shareBoostUntil.red) rp *= 2;
+  if (T < G.shareBoostUntil.blue) bp *= 2;
+  G.crownVel += (rp - bp) * .022 * dt;
+  G.crownVel += -G.crownPos * .010 * dt;                       // gentle centre spring
+  G.crownVel *= Math.exp(-.7 * dt);
+  G.crownVel = clamp(G.crownVel, -30, 30);
+  const wind = (Math.sin(T * .33 + G.windPhase) + Math.sin(T * .11) * .7) * .14;
+  G.crownPos += G.crownVel * dt + wind * dt + (rc - bc) * .02 * dt;
+  G.crownPos = clamp(G.crownPos, -98, 98);
+}
+function fighterAnchor(p, idx) {
+  const row = Math.floor(idx / 6), col = idx % 6;
+  const groupShift = G.crownPos * .5;
+  let x, y = 1445 - row * 96;
+  if (p.team === "red") x = 76 + col * 68 + (row % 2) * 24 + groupShift;
+  else x = 1004 - col * 68 - (row % 2) * 24 + groupShift;
+  x = clamp(x, 58, W - 58);
+  if (G.king && G.king.key === p.key) x = clamp(x, 150, W - 150); // giant king stays on screen
+  return { x, y, row, col, scale: 1.62 - row * .13 };
+}
+function updatePlayers(dt) {
+  const idxMap = new Map();
+  for (const team of ["red", "blue"]) visibleRoster(team).forEach((p, i) => idxMap.set(p.key, i));
+  for (const p of G.players.values()) {
+    p.energy *= Math.exp(-.3 * dt);
+    p.kx *= Math.exp(-3.2 * dt); p.ky *= Math.exp(-3.2 * dt);
+    if (p.ky > 0) p.ky = 0; // knockback rises then settles (ky stored negative-up)
+    const idx = idxMap.get(p.key);
+    if (idx == null) { p.visible = false; continue; }
+    p.visible = true;
+    const a = fighterAnchor(p, idx);
+    p.row = a.row; p.col = a.col; p.scale = a.scale;
+    const k = Math.min(1, dt * 7);
+    const atk = T < p.attackUntil ? Math.sin(clamp((p.attackUntil - T) / .8, 0, 1) * Math.PI) : 0;
+    const lunge = (p.team === "red" ? 1 : -1) * atk * 16;
+    p.x += (a.x + lunge - p.x) * k;
+    p.y += (a.y - p.y) * k;
+    p.atk = atk;
+  }
+}
+function updateEffects(dt) {
+  for (let i = G.particles.length - 1; i >= 0; i--) {
+    const pt = G.particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) { G.particles.splice(i, 1); continue; }
+    pt.vy += (pt.grav || 0) * dt;
+    if (pt.drag) { const d = Math.exp(-pt.drag * dt); pt.vx *= d; pt.vy *= d; }
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.rot += pt.vr * dt;
+    if (pt.type === "ring") pt.size += pt.grow * dt;
+  }
+  for (let i = G.bolts.length - 1; i >= 0; i--) { G.bolts[i].life -= dt; if (G.bolts[i].life <= 0) G.bolts.splice(i, 1); }
+  for (let i = G.rockets.length - 1; i >= 0; i--) {
+    const r = G.rockets[i];
+    r.vy += 420 * dt; r.x += r.vx * dt; r.y += r.vy * dt;
+    r.trailT -= dt;
+    if (r.trailT <= 0) { r.trailT = .03; addParticle({ x: r.x, y: r.y, vx: rand(-20, 20), vy: rand(20, 70), life: .5, max: .5, size: rand(6, 12), color: "#ffb340", type: "smoke", drag: 1 }); }
+    if (Math.hypot(r.tx - r.x, r.ty - r.y) < 46 || r.y > r.ty + 30) {
+      explosionAt(r.tx, r.ty, .9, r.team);
+      floater(r.tx, r.ty - 70, "💥", "#ffd75e", 40);
+      G.rockets.splice(i, 1);
+    }
+  }
+  for (let i = G.meteors.length - 1; i >= 0; i--) {
+    const m = G.meteors[i];
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    if (Math.random() < .8) addParticle({ x: m.x, y: m.y, vx: rand(-30, 30), vy: rand(-20, 40), life: .4, max: .4, size: rand(5, 11), color: "#ff8a1e", type: "spark", drag: 1 });
+    if (Math.hypot(m.tx - m.x, m.ty - m.y) < 60 || m.y > m.ty + 26) {
+      explosionAt(m.tx, m.ty, 1.25, m.team);
+      G.meteors.splice(i, 1);
+    }
+  }
+  if (G.dragon) {
+    G.dragon.t += dt / G.dragon.dur;
+    if (Math.random() < .75) {
+      const dp = dragonPos(G.dragon), tgt = enemyTarget(G.dragon.team);
+      if (G.dragon.t > .4) addParticle({ x: dp.x + (G.dragon.team === "red" ? 46 : -46), y: dp.y + 8,
+        vx: (tgt.x - dp.x) * rand(.8, 1.6), vy: (tgt.y - dp.y) * rand(.8, 1.6), life: .45, max: .45,
+        size: rand(7, 15), color: pick(["#ffd75e", "#ff8a1e", "#ff4757"]), type: "spark", drag: 1 });
+    }
+    if (G.dragon.t >= 1) G.dragon = null;
+  }
+  for (let i = G.floaters.length - 1; i >= 0; i--) {
+    const f = G.floaters[i]; f.y -= 34 * dt;
+    if (T - f.t > f.life) G.floaters.splice(i, 1);
+  }
+  // celebrate: winner dances, confetti cannons, loser gets pie-splashed
+  if (G.phase === "celebrate") {
+    G.celebrateFxT -= dt;
+    if (G.celebrateFxT <= 0) { G.celebrateFxT = .45; confetti(G.winner === "red" ? 900 : 180, 620, 26, G.winner); }
+    for (const p of G.players.values()) {
+      if (p.team === G.loser && !p.pieDone && G.phaseT > 1.3 + (hashStr(p.key) % 10) / 7) {
+        p.pieDone = true; p.pieUntil = T + 4;
+        burst(p.x + 6, p.y - 76 * p.scale, 16, ["#ffffff", "#ffd1e8", "#ff5f8f"], "spark", 240, .6, 7, 500);
+        ring(p.x, p.y - 76 * p.scale, "#ffffff", 8, 120, .4);
+      }
+    }
+  }
+  // stale streaks eventually expire (connector never sent repeatEnd)
+  for (const [k, pend] of [...G.pendingStreaks.entries()]) if (T - pend.at > 20) G.pendingStreaks.delete(k);
+}
+function dragonPos(d) {
+  const dir = d.team === "red" ? 1 : -1;
+  const x0 = dir > 0 ? 90 : 990, x1 = dir > 0 ? 760 : 320;
+  const x = lerp(x0, x1, d.t);
+  const y = 520 + Math.sin(d.t * Math.PI) * -160 + Math.sin(T * 14) * 8;
+  return { x, y, dir };
+}
+
+function update(rawDt, dt) {
+  G.phaseT += rawDt;
+  G.shake *= Math.exp(-5 * rawDt); if (G.shake < .1) G.shake = 0;
+  G.flash = Math.max(0, G.flash - rawDt * 1.4);
+  G.crownPulse = Math.max(0, G.crownPulse - rawDt * 2.2);
+
+  // comeback tracking / announcement
+  const lt = losingTeam();
+  if (lt && lt !== G.comebackTeam && T - G.lastComebackSay > 4) {
+    G.lastComebackSay = T;
+    say("🔥 COMEBACK x2", TEAM[lt].name + " gifts count DOUBLE — flip the crown!", "#ffd75e", 2.2);
+    addTicker("🔥 " + TEAM[lt].name + " COMEBACK x2 — gifts hit twice as hard!", "#ffd75e");
+  }
+  G.comebackTeam = lt;
+
+  if (G.phase === "countdown") {
+    const left = Math.ceil(CONFIG.countdownSeconds - G.phaseT);
+    if (left !== G.lastCount && left > 0) { G.lastCount = left; sfx("beep"); }
+    if (G.phaseT >= CONFIG.countdownSeconds) startBattle();
+  } else if (G.phase === "battle") {
+    G.roundTimeLeft -= rawDt;
+    updatePassive(dt);
+    if (G.crownPos >= CONFIG.winAt) endRound("red");
+    else if (G.crownPos <= -CONFIG.winAt) endRound("blue");
+    else if (G.roundTimeLeft <= 0) endRound(decideWinnerOnTime());
+  } else if (G.phase === "celebrate") {
+    if (G.phaseT >= CONFIG.celebrateSeconds) { G.roundNum++; prepareRound(); }
+  }
+
+  updatePlayers(dt);
+  updateEffects(dt);
+  updateBots(rawDt);
+}
+
+/* ---------------- avatar images ---------------- */
+const avatarCache = new Map();
+function getAvatarImg(url) {
+  if (!url) return null;
+  let rec = avatarCache.get(url);
+  if (!rec) {
+    rec = { img: new Image(), status: "loading" };
+    try { rec.img.crossOrigin = "anonymous"; } catch (e) {}
+    rec.img.onload = () => { rec.status = "ok"; };
+    rec.img.onerror = () => { rec.status = "bad"; };
+    rec.img.src = url;
+    avatarCache.set(url, rec);
+  }
+  return rec.status === "ok" && rec.img.complete && rec.img.naturalWidth > 0 ? rec.img : null;
+}
+function drawAvatarCircle(x, y, r, name, avatarUrl, hue, skin) {
+  const img = getAvatarImg(avatarUrl);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.clip();
+  if (img) {
+    const s = Math.max((r * 2) / img.naturalWidth, (r * 2) / img.naturalHeight);
+    ctx.drawImage(img, x - img.naturalWidth * s / 2, y - img.naturalHeight * s / 2, img.naturalWidth * s, img.naturalHeight * s);
+  } else {
+    ctx.fillStyle = skin || SKINS[hashStr(String(name || "?").toLowerCase()) % SKINS.length];
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.fillStyle = "rgba(20,10,30,.85)";
+    ctx.beginPath(); ctx.arc(x - r * .32, y - r * .05, r * .1, 0, 6.2832); ctx.arc(x + r * .32, y - r * .05, r * .1, 0, 6.2832); ctx.fill();
+    ctx.strokeStyle = "rgba(20,10,30,.85)"; ctx.lineWidth = Math.max(2, r * .08);
+    ctx.beginPath(); ctx.arc(x, y + r * .18, r * .34, .15 * Math.PI, .85 * Math.PI); ctx.stroke();
+    ctx.fillStyle = "hsl(" + (hue == null ? 40 : hue) + ",80%,55%)";
+    ctx.fillRect(x - r, y - r, r * 2, r * .42);
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
+  ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = Math.max(2, r * .09); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------- drawing: world ---------------- */
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, "#4a0d1d"); g.addColorStop(.38, "#2c1136"); g.addColorStop(.55, "#1c1440");
+  g.addColorStop(.72, "#10224d"); g.addColorStop(1, "#0b2c55");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // centre spotlight
+  const rg = ctx.createRadialGradient(540, 820, 60, 540, 820, 900);
+  rg.addColorStop(0, "rgba(255,230,160,.34)"); rg.addColorStop(.5, "rgba(255,255,255,.08)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  // arena floor
+  const fg = ctx.createLinearGradient(0, 1020, 0, H);
+  fg.addColorStop(0, "#2a1748"); fg.addColorStop(1, "#0a0618");
+  ctx.fillStyle = fg; ctx.fillRect(0, 1020, W, H - 1020);
+  ctx.strokeStyle = "rgba(255,255,255,.07)"; ctx.lineWidth = 3;
+  for (let i = -4; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(540 + i * 60, 1040); ctx.lineTo(540 + i * 220, H); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(255,215,94,.5)"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(0, 1042); ctx.lineTo(W, 1042); ctx.stroke();
+  // back crowd silhouettes
+  for (const c of CROWD) {
+    const bob = Math.sin(T * 2.4 + c.p) * 2.5;
+    ctx.globalAlpha = .55; ctx.fillStyle = c.c;
+    rr(c.x - c.r * 1.15, c.y + bob + c.r * .55, c.r * 2.3, c.r * 1.5, c.r * .6); ctx.fill(); // shoulders
+    ctx.globalAlpha = .8; ctx.fillStyle = "#140b26";
+    ctx.beginPath(); ctx.arc(c.x, c.y + bob, c.r, 0, 6.2832); ctx.fill();                    // head
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0, 566, W, 10); // stand front edge
+  // spotlight cones from the top corners onto the platform
+  for (const [sx, col] of [[90, "rgba(255,71,87,.07)"], [990, "rgba(59,157,255,.07)"]]) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.moveTo(sx, 300); ctx.lineTo(430, 1060); ctx.lineTo(650, 1060); ctx.closePath(); ctx.fill();
+  }
+  // bunting under the instruction banner
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(20, 318); ctx.quadraticCurveTo(540, 372, 1060, 318); ctx.stroke();
+  for (let i = 0; i < 18; i++) {
+    const t = i / 17, x = lerp(45, 1035, t), y = 318 + Math.sin(t * Math.PI) * 34;
+    ctx.fillStyle = i % 2 ? TEAM.blue.main : TEAM.red.main;
+    ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x + 15, y); ctx.lineTo(x, y + 30); ctx.closePath(); ctx.fill();
+  }
+}
+function drawPit(team) {
+  const x = pitX(team), y = 1072;
+  const enemy = other(team);
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.75)";
+  ctx.beginPath(); ctx.ellipse(x, y, 84, 30, 0, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = TEAM[team].main; ctx.lineWidth = 9;
+  ctx.shadowColor = TEAM[enemy].glow; ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.ellipse(x, y, 84, 30, 0, 0, 6.2832); ctx.stroke();
+  ctx.fillStyle = "rgba(0,0,0,.85)";
+  ctx.beginPath(); ctx.ellipse(x, y, 62, 20, 0, 0, 6.2832); ctx.fill();
+  // flag
+  ctx.strokeStyle = "#d8d8e8"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x + (team === "red" ? -72 : 72), y - 6); ctx.lineTo(x + (team === "red" ? -72 : 72), y - 120); ctx.stroke();
+  ctx.fillStyle = TEAM[team].main;
+  const fx = x + (team === "red" ? -72 : 72), fdir = team === "red" ? -1 : 1;
+  ctx.beginPath(); ctx.moveTo(fx, y - 120); ctx.lineTo(fx + fdir * 52 * (0.9 + Math.sin(T * 6 + x) * .08), y - 104); ctx.lineTo(fx, y - 88); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  text(TEAM[team].name + " PIT", clamp(x, 128, W - 128), y + 54, { size: 24, color: TEAM[team].light });
+}
+function drawPlatformAndTrack() {
+  const y = 1080;
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.beginPath(); ctx.ellipse(540, y + 16, 500, 58, 0, 0, 6.2832); ctx.fill();
+  const g = ctx.createLinearGradient(60, y, 1020, y);
+  g.addColorStop(0, TEAM.red.dark); g.addColorStop(.5, "#3a2a5e"); g.addColorStop(1, TEAM.blue.dark);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(540, y, 495, 56, 0, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.ellipse(540, y, 495, 56, 0, 0, 6.2832); ctx.stroke();
+  // direction chevrons toward each pit
+  ctx.fillStyle = "rgba(255,255,255,.28)";
+  for (const dir of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = 540 + dir * (120 + i * 95), ph = (T * 2 + i * .4) % 1;
+      ctx.globalAlpha = .5 - ph * .3;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 14); ctx.lineTo(x + dir * 26, y); ctx.lineTo(x, y + 14); ctx.lineTo(x + dir * 9, y);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+function drawCrownShape(x, y, w, tilt, pulse) {
+  const h = w * .62;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(tilt); ctx.scale(1 + pulse * .06, 1 - pulse * .04);
+  // glow
+  ctx.shadowColor = "rgba(255,190,40,.95)"; ctx.shadowBlur = 34 + pulse * 30;
+  const g = ctx.createLinearGradient(0, -h, 0, h * .7);
+  g.addColorStop(0, "#ffe98a"); g.addColorStop(.45, "#ffc61a"); g.addColorStop(1, "#e08b00");
+  ctx.fillStyle = g;
+  ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = Math.max(3, w * .028); ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, h * .42);
+  ctx.lineTo(-w / 2, -h * .38); ctx.lineTo(-w * .3, -h * .02); ctx.lineTo(-w * .17, -h * .62);
+  ctx.lineTo(-w * .02, -h * .1); ctx.lineTo(w * .14, -h * .62); ctx.lineTo(w * .3, -h * .02);
+  ctx.lineTo(w / 2, -h * .38); ctx.lineTo(w / 2, h * .42);
+  ctx.quadraticCurveTo(0, h * .66, -w / 2, h * .42);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  // tip balls
+  ctx.fillStyle = "#ffdf6b";
+  for (const [bx, by] of [[-w / 2, -h * .44], [-w * .17, -h * .7], [w * .14, -h * .7], [w / 2, -h * .44]]) {
+    ctx.beginPath(); ctx.arc(bx, by, w * .055, 0, 6.2832); ctx.fill();
+    ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 3; ctx.stroke();
+  }
+  // band + jewels
+  ctx.fillStyle = "#e8a200";
+  rr(-w / 2, h * .26, w, h * .2, w * .05); ctx.fill();
+  ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 3; ctx.stroke();
+  const leadColor = G.crownPos > 6 ? TEAM.red.main : G.crownPos < -6 ? TEAM.blue.main : "#ff5f8f";
+  const jewels = [[-w * .32, "#3b9dff"], [-w * .12, "#ff4757"], [0, leadColor], [w * .12, "#3b9dff"], [w * .3, "#b06bff"]];
+  for (const [jx, jc] of jewels) {
+    ctx.fillStyle = jc;
+    ctx.beginPath(); ctx.arc(jx, h * .36, w * .045, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.beginPath(); ctx.arc(jx - w * .015, h * .36 - w * .015, w * .014, 0, 6.2832); ctx.fill();
+  }
+  // sparkles
+  ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3;
+  for (let i = 0; i < 3; i++) {
+    const sx = (-.3 + i * .3) * w + Math.sin(T * 3 + i * 2.1) * 8, sy = -h * .3 + Math.cos(T * 2.4 + i * 1.7) * 10;
+    const sl = 9 + Math.sin(T * 5 + i) * 4;
+    ctx.beginPath(); ctx.moveTo(sx - sl, sy); ctx.lineTo(sx + sl, sy); ctx.moveTo(sx, sy - sl); ctx.lineTo(sx, sy + sl); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawCrown() {
+  const x = crownScreenX(), baseY = 1015 + Math.sin(T * 2.2) * 7;
+  // shadow on platform
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  ctx.beginPath(); ctx.ellipse(x, 1086, 128, 20, 0, 0, 6.2832); ctx.fill();
+  const tilt = clamp(G.crownVel * .012, -.22, .22) + clamp(G.crownPos * .0008, -.09, .09);
+  drawCrownShape(x, baseY, 250, tilt, G.crownPulse);
+  // lead label
+  if (Math.abs(G.crownPos) > 8) {
+    const lead = G.crownPos > 0 ? "red" : "blue";
+    text(TEAM[lead].name + " LEADS +" + Math.round(Math.abs(G.crownPos)), x, baseY - 128, { size: 30, color: TEAM[lead].light });
+  }
+}
+
+/* ---------------- drawing: fighters ---------------- */
+function drawFighterBody(p, fallAng) {
+  const team = TEAM[p.team];
+  const dir = p.team === "red" ? 1 : -1;
+  const isKing = G.king && G.king.key === p.key && T < G.king.until;
+  const s = p.scale * (isKing ? 1.5 : 1);
+  const celebrate = G.phase === "celebrate";
+  const winnerDance = celebrate && p.team === G.winner;
+  const runPh = Math.sin(T * 11 + p.phase * 9);
+  let bob = 0;
+  if (celebrate && !winnerDance) bob = 0;
+  else if (winnerDance) bob = -Math.abs(Math.sin(T * 9 + p.phase * 7)) * 26;
+  else bob = Math.sin(T * 8 + p.phase * 6) * 2.5 - Math.abs(p.ky || 0) * .05;
+  const atkRaw = (p.attackUntil && T < p.attackUntil) ? clamp((p.attackUntil - T) / .8, 0, 1) : 0;
+  const atk = Math.sin(atkRaw * Math.PI);
+  const squash = 1 + Math.sin(T * 9 + p.phase * 5) * .045 + atk * .12;
+
+  ctx.save();
+  const alpha = p.isBot ? G.botsPresence : 1;
+  ctx.globalAlpha = alpha;
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 26 * s, 8 * s, 0, 0, 6.2832); ctx.fill();
+  ctx.translate(p.x + (p.kx || 0), p.y + bob + (p.ky || 0));
+  ctx.rotate(fallAng || 0);
+  ctx.scale(dir * s, s * squash);
+
+  const run = (G.phase === "battle" && !celebrate) ? runPh : 0;
+  // legs / boots
+  ctx.fillStyle = "#23233a";
+  rr(-16 + run * 5, -20, 13, 20, 5); ctx.fill();
+  rr(4 - run * 5, -20, 13, 20, 5); ctx.fill();
+  ctx.fillStyle = "#ffd75e";
+  rr(-18 + run * 5, -7, 16, 7, 3); ctx.fill();
+  rr(2 - run * 5, -7, 16, 7, 3); ctx.fill();
+  // back arm
+  ctx.strokeStyle = team.dark; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-8, -48); ctx.lineTo(-20 + run * 4, -30); ctx.stroke();
+  ctx.fillStyle = p.skin;
+  ctx.beginPath(); ctx.arc(-20 + run * 4, -28, 6, 0, 6.2832); ctx.fill();
+  // torso (team jersey)
+  ctx.fillStyle = team.main;
+  rr(-21, -64, 42, 46, 12); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.9)";
+  rr(-21, -64, 42, 10, 5); ctx.fill();
+  ctx.fillStyle = "#ffd75e"; rr(-21, -28, 42, 8, 3); ctx.fill(); // belt
+  ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.font = "900 17px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.save(); ctx.scale(-1, 1); ctx.fillText(p.team === "red" ? "R" : "B", 0, -44); ctx.restore(); // un-flip (body is mirrored toward centre)
+  // front arm — pushes toward the crown / punches on gift attacks
+  const handX = 24 + atk * 18, handY = -44 + Math.sin(T * 8 + p.phase) * 3 - atk * 6;
+  ctx.strokeStyle = team.main; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.moveTo(12, -50); ctx.lineTo(handX - 6, handY + 2); ctx.stroke();
+  ctx.fillStyle = p.skin;
+  ctx.beginPath(); ctx.arc(handX, handY, 7 + atk * 3, 0, 6.2832); ctx.fill();
+  if (atk > .4) { ctx.fillStyle = "#ffd75e"; ctx.beginPath(); ctx.arc(handX, handY, 3, 0, 6.2832); ctx.fill(); }
+  // head
+  const hy = -78;
+  ctx.fillStyle = p.skin;
+  ctx.beginPath(); ctx.arc(0, hy, 22, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.3)"; ctx.lineWidth = 2; ctx.stroke();
+  // hair / helmet
+  ctx.fillStyle = p.hairStyle === 2 ? team.main : p.hair;
+  ctx.beginPath(); ctx.arc(0, hy - 3, 22, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(0, hy - 20, -22, hy - 3); ctx.fill();
+  if (p.hairStyle === 0) { // spikes
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) { const hx = -16 + i * 11; ctx.moveTo(hx, hy - 18); ctx.lineTo(hx + 5, hy - 30); ctx.lineTo(hx + 10, hy - 18); }
+    ctx.fill();
+  } else if (p.hairStyle === 1) { // bun
+    ctx.beginPath(); ctx.arc(-4, hy - 24, 8, 0, 6.2832); ctx.fill();
+  }
+  // face
+  ctx.fillStyle = "#20142a";
+  ctx.beginPath(); ctx.arc(5, hy - 1, 2.6, 0, 6.2832); ctx.arc(14, hy - 1, 2.6, 0, 6.2832); ctx.fill();
+  if (atk > .25 || winnerDance) { // shouting / cheering mouth
+    ctx.fillStyle = "#7a2436"; ctx.beginPath(); ctx.ellipse(10, hy + 9, 5, 6, 0, 0, 6.2832); ctx.fill();
+  } else {
+    ctx.strokeStyle = "#20142a"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(9, hy + 5, 6, .15 * Math.PI, .8 * Math.PI); ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(255,120,150,.55)";
+  ctx.beginPath(); ctx.arc(16, hy + 5, 4, 0, 6.2832); ctx.fill();
+  // pie splat (losers in the celebrate phase)
+  if (T < (p.pieUntil || 0)) {
+    ctx.fillStyle = "rgba(255,248,255,.96)";
+    ctx.beginPath(); ctx.arc(3, hy + 1, 19, 0, 6.2832); ctx.fill();
+    for (const [px, py, pr] of [[-12, -8, 7], [16, 10, 8], [4, 18, 6], [18, -12, 5]]) {
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, 6.2832); ctx.fill();
+    }
+    ctx.fillStyle = "#e81c5c"; ctx.beginPath(); ctx.arc(6, hy - 6, 4.5, 0, 6.2832); ctx.fill();
+  }
+  if (isKing) { // mini crown while KING/QUEEN reigns in the field
+    ctx.save(); ctx.translate(0, hy - 26); ctx.scale(1 / Math.max(.001, s) * .55, 1 / Math.max(.001, s) * .55);
+    drawCrownShape(0, 0, 62, Math.sin(T * 3) * .06, .4); ctx.restore();
+  }
+  ctx.restore();
+
+  // username pill (unrotated, always readable)
+  const fallProg = Math.abs(fallAng || 0) > .9;
+  const nx = fallProg ? p.x + p.fallDir * 52 * s : p.x + (p.kx || 0);
+  const ny = fallProg ? p.y - 26 : p.y + bob - 122 * s - (p.col % 2) * 17;
+  const label = "@" + truncate(p.name, p.row === 0 ? 11 : p.row === 1 ? 10 : 9);
+  const fsize = p.row === 0 ? 19 : p.row === 1 ? 16 : 13;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = "900 " + fsize + "px " + FONT;
+  const tw = ctx.measureText(label).width + 18;
+  ctx.fillStyle = "rgba(8,6,22,.72)";
+  rr(nx - tw / 2, ny - 14, tw, 27, 13); ctx.fill();
+  ctx.strokeStyle = team.main; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(label, nx, ny + 1);
+  ctx.restore();
+}
+function drawFighters() {
+  const list = [...G.players.values()].filter(p => p.visible);
+  list.sort((a, b) => a.y - b.y); // back rows first
+  // gifters/followers in their spotlight moment draw last (on top, pill readable)
+  const heroes = list.filter(p => p.spotlightUntil > T || p.attackUntil > T);
+  if (heroes.length) { for (const h of heroes) list.splice(list.indexOf(h), 1); list.push(...heroes); }
+  for (const p of list) {
+    let fallAng = 0;
+    if (G.phase === "celebrate" && p.team === G.loser) {
+      const start = 1.1 + (hashStr(p.key) % 10) / 7;
+      const t = clamp((G.phaseT - start) / .55, 0, 1);
+      fallAng = p.fallDir * (t * t * (3 - 2 * t)) * 1.25;
+    }
+    drawFighterBody(p, fallAng);
+  }
+  // crowd counters for everyone beyond the visible cap
+  for (const team of ["red", "blue"]) {
+    const extra = teamPlayers(team).length - CONFIG.maxVisiblePerTeam;
+    if (extra > 0) {
+      const x = team === "red" ? 150 : 930, y = 1622;
+      const label = "+" + extra + " CROWD";
+      ctx.font = "900 26px " + FONT;
+      const tw = ctx.measureText(label).width + 30;
+      ctx.fillStyle = "rgba(8,6,22,.8)"; rr(x - tw / 2, y - 22, tw, 44, 22); ctx.fill();
+      ctx.strokeStyle = TEAM[team].main; ctx.lineWidth = 3; ctx.stroke();
+      text(label, x, y + 1, { size: 26, color: TEAM[team].light, stroke: false });
+    }
+  }
+}
+
+/* ---------------- drawing: effects ---------------- */
+function drawHeartPath(x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * .9);
+  ctx.bezierCurveTo(x - s * 1.4, y + s * .1, x - s * .62, y - s * 1.15, x, y - s * .35);
+  ctx.bezierCurveTo(x + s * .62, y - s * 1.15, x + s * 1.4, y + s * .1, x, y + s * .9);
+  ctx.closePath();
+}
+function drawParticles() {
+  for (const pt of G.particles) {
+    const a = clamp(pt.life / pt.max, 0, 1);
+    ctx.save(); ctx.globalAlpha = a;
+    if (pt.type === "petal") {
+      ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.ellipse(0, 0, pt.size, pt.size * .55, 0, 0, 6.2832); ctx.fill();
+    } else if (pt.type === "heart") {
+      ctx.translate(pt.x, pt.y); ctx.rotate(Math.sin(pt.rot) * .3);
+      ctx.fillStyle = pt.color; drawHeartPath(0, 0, pt.size); ctx.fill();
+    } else if (pt.type === "confetti") {
+      ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot);
+      ctx.fillStyle = pt.color; ctx.fillRect(-pt.size / 2, -pt.size / 4, pt.size, pt.size / 2);
+    } else if (pt.type === "smoke") {
+      ctx.fillStyle = pt.color; ctx.globalAlpha = a * .4;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (1.6 - a * .6), 0, 6.2832); ctx.fill();
+    } else if (pt.type === "ring") {
+      ctx.globalAlpha = a; ctx.strokeStyle = pt.color; ctx.lineWidth = 4 + a * 3;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, 6.2832); ctx.stroke();
+    } else { // spark
+      ctx.strokeStyle = pt.color; ctx.lineWidth = Math.max(1.5, pt.size * .4); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(pt.x, pt.y); ctx.lineTo(pt.x - pt.vx * .03, pt.y - pt.vy * .03); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // lightning bolts
+  for (const b of G.bolts) {
+    const a = clamp(b.life / b.max, 0, 1);
+    for (const [col, lw] of [[b.color, 9], ["#ffffff", 3.5]]) {
+      ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineJoin = "round"; ctx.lineCap = "round";
+      ctx.shadowColor = col; ctx.shadowBlur = lw * 2;
+      ctx.beginPath();
+      ctx.moveTo(b.pts[0].x, b.pts[0].y);
+      for (let i = 1; i < b.pts.length; i++) ctx.lineTo(b.pts[i].x, b.pts[i].y);
+      ctx.stroke(); ctx.restore();
+    }
+  }
+  // rockets
+  for (const r of G.rockets) {
+    const ang = Math.atan2(r.vy, r.vx);
+    ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(ang);
+    ctx.fillStyle = "#f2f2fa"; rr(-18, -6, 30, 12, 6); ctx.fill();
+    ctx.fillStyle = "#ff4757"; ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(26, 0); ctx.lineTo(12, 6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#3b9dff"; rr(-14, -4, 10, 8, 3); ctx.fill();
+    ctx.fillStyle = "#ffb340"; ctx.beginPath(); ctx.moveTo(-18, -4); ctx.lineTo(-32 - Math.random() * 8, 0); ctx.lineTo(-18, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // meteors
+  for (const m of G.meteors) {
+    const ang = Math.atan2(m.vy, m.vx);
+    ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(ang);
+    const gr = ctx.createLinearGradient(-70, 0, 16, 0);
+    gr.addColorStop(0, "rgba(255,90,20,0)"); gr.addColorStop(1, "#ffd75e");
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-76, -9); ctx.lineTo(16, 0); ctx.lineTo(-76, 9); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ff8a1e"; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "#ffe27a"; ctx.beginPath(); ctx.arc(0, 0, 7, 0, 6.2832); ctx.fill();
+    ctx.restore();
+  }
+}
+function drawDragon() {
+  if (!G.dragon) return;
+  const d = G.dragon, pos = dragonPos(d), dir = pos.dir;
+  const team = TEAM[d.team];
+  ctx.save();
+  ctx.translate(pos.x, pos.y); ctx.scale(dir, 1);
+  // breath beam toward enemy pit/fighter once mid-flight
+  if (d.t > .42 && d.t < .97) {
+    const tgt = enemyTarget(d.team);
+    const localTX = (tgt.x - pos.x) * dir, localTY = tgt.y - pos.y;
+    ctx.save(); ctx.globalAlpha = .75;
+    const bg = ctx.createLinearGradient(30, 0, localTX, localTY);
+    bg.addColorStop(0, "rgba(255,215,94,.95)"); bg.addColorStop(1, "rgba(255,71,87,0)");
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.moveTo(34, -6); ctx.lineTo(localTX, localTY - 26); ctx.lineTo(localTX, localTY + 26); ctx.lineTo(34, 10); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // tail → body (one tapering sine chain)
+  ctx.lineCap = "round";
+  for (let i = 0; i < 7; i++) {
+    const segX = -30 - i * 26, segY = Math.sin(T * 10 - i * .9) * (6 + i * 2.2) + i * 4;
+    ctx.strokeStyle = i % 2 ? team.main : team.dark;
+    ctx.lineWidth = 34 - i * 3.4;
+    ctx.beginPath(); ctx.moveTo(segX + 26, segY); ctx.lineTo(segX, segY + 4); ctx.stroke();
+  }
+  // wing
+  const flap = Math.sin(T * 16) * 16;
+  ctx.fillStyle = "rgba(255,215,94,.9)";
+  ctx.beginPath(); ctx.moveTo(-6, -12); ctx.quadraticCurveTo(-52, -58 + flap, -92, -30 + flap);
+  ctx.quadraticCurveTo(-48, -6, -10, 2); ctx.closePath(); ctx.fill();
+  // head
+  ctx.fillStyle = team.main;
+  ctx.beginPath(); ctx.ellipse(30, 0, 34, 22, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = team.light;
+  ctx.beginPath(); ctx.moveTo(34, 10); ctx.lineTo(64, 14); ctx.lineTo(36, 22); ctx.closePath(); ctx.fill(); // jaw
+  ctx.fillStyle = "#fff";
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(38 + i * 9, 12); ctx.lineTo(43 + i * 9, 12); ctx.lineTo(40 + i * 9, 20); ctx.fill(); } // teeth
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(28, -6, 8, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#160a24"; ctx.beginPath(); ctx.arc(30, -6, 3.6, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 4; // horns
+  ctx.beginPath(); ctx.moveTo(8, -16); ctx.quadraticCurveTo(-8, -34, -26, -30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(24, -19); ctx.quadraticCurveTo(16, -38, 0, -38); ctx.stroke();
+  ctx.fillStyle = "#ff4757"; // crest spikes
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-2 - i * 16, -18 - i * 1); ctx.lineTo(4 - i * 16, -34 - i); ctx.lineTo(10 - i * 16, -16); ctx.fill(); }
+  ctx.restore();
+}
+function drawKingSky() {
+  if (!G.king || T >= G.king.skyUntil) return;
+  const k = G.king, team = TEAM[k.team];
+  ctx.save();
+  const pulse = 1 + Math.sin(T * 6) * .03;
+  text("👑 @" + k.name.toUpperCase() + " 👑", 540, 404, { size: 68, color: "#ffd75e", glow: "rgba(255,190,40,.9)", glowBlur: 30, alpha: .96 });
+  // giant crowned avatar
+  const gx = 540, gy = 652;
+  ctx.scale(1, 1);
+  ctx.save(); ctx.translate(gx, gy); ctx.scale(pulse, pulse);
+  ctx.fillStyle = team.main; rr(-95, 55, 190, 120, 40); ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = "#ffd75e"; rr(-95, 55, 190, 22, 10); ctx.fill();
+  drawAvatarCircle(0, -18, 88, k.name, k.avatarUrl, hashStr(k.key) % 360, null);
+  drawCrownShape(0, -138, 150, Math.sin(T * 2.4) * .07, .7);
+  ctx.restore();
+  text("★ KING / QUEEN OF THE CROWN ★", gx, gy + 196, { size: 34, color: "#ffd75e", glow: "rgba(255,190,40,.8)", glowBlur: 18 });
+  ctx.restore();
+}
+
+/* ---------------- drawing: HUD ---------------- */
+function drawScoreBar() {
+  ctx.fillStyle = "rgba(5,4,18,.88)";
+  rr(0, 0, W, 238, 0); ctx.fill();
+  ctx.fillStyle = "rgba(255,215,94,.85)"; ctx.fillRect(0, 232, W, 4);
+  // score pill
+  ctx.fillStyle = "#171232"; rr(150, 18, 780, 92, 46); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 3; ctx.stroke();
+  const redBoost = T < G.shareBoostUntil.red, blueBoost = T < G.shareBoostUntil.blue;
+  text("RED" + (redBoost ? " 🚀x2" : ""), 300, 52, { size: 40, color: TEAM.red.light, glow: TEAM.red.glow, glowBlur: 12 });
+  text(String(G.wins.red), 452, 64, { size: 66, color: "#fff" });
+  text("—", 540, 60, { size: 54, color: "#ffd75e" });
+  text(String(G.wins.blue), 628, 64, { size: 66, color: "#fff" });
+  text("BLUE" + (blueBoost ? " 🚀x2" : ""), 782, 52, { size: 40, color: TEAM.blue.light, glow: TEAM.blue.glow, glowBlur: 12 });
+  // progress bar
+  const bx = 42, bw = W - 84, by = 142, bh = 50;
+  ctx.fillStyle = "#0a0a20"; rr(bx, by, bw, bh, 25); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 3; ctx.stroke();
+  const mx = bx + bw * (G.crownPos + 100) / 200;
+  ctx.save(); rr(bx, by, bw, bh, 25); ctx.clip();
+  ctx.fillStyle = TEAM.blue.main; ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = TEAM.red.main; ctx.fillRect(bx, by, Math.max(0, mx - bx), bh);
+  const sheen = ctx.createLinearGradient(0, by, 0, by + bh);
+  sheen.addColorStop(0, "rgba(255,255,255,.28)"); sheen.addColorStop(.5, "rgba(255,255,255,0)"); sheen.addColorStop(1, "rgba(0,0,0,.22)");
+  ctx.fillStyle = sheen; ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(537, by, 6, bh);
+  ctx.restore();
+  // crown marker
+  const bounce = Math.sin(T * 5) * 3;
+  ctx.save(); ctx.shadowColor = "#ffd75e"; ctx.shadowBlur = 16;
+  ctx.font = "48px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("👑", clamp(mx, bx + 26, bx + bw - 26), by + bh / 2 + bounce);
+  ctx.restore();
+  // timer + likes pills
+  const secs = Math.max(0, Math.ceil(G.roundTimeLeft));
+  const mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, "0");
+  ctx.fillStyle = G.phase === "battle" && secs <= 10 ? "rgba(140,10,30,.9)" : "rgba(23,18,50,.92)";
+  rr(360, 196, 360, 46, 23); ctx.fill();
+  ctx.strokeStyle = secs <= 10 && G.phase === "battle" ? "#ff5b73" : "rgba(255,255,255,.3)"; ctx.lineWidth = 2.5; ctx.stroke();
+  text("⏱ " + mm + ":" + ss + "  ·  ROUND " + G.roundNum, 540, 220, { size: 30 });
+  ctx.fillStyle = "rgba(23,18,50,.92)"; rr(48, 198, 196, 44, 22); ctx.fill();
+  ctx.strokeStyle = "rgba(255,95,143,.5)"; ctx.lineWidth = 2; ctx.stroke();
+  text("❤️ " + fmtNum(G.likeTotal), 146, 221, { size: 26, color: "#ff8fb3" });
+  ctx.fillStyle = "rgba(23,18,50,.92)"; rr(836, 198, 196, 44, 22); ctx.fill();
+  ctx.strokeStyle = "rgba(59,157,255,.5)"; ctx.lineWidth = 2; ctx.stroke();
+  text("👥 " + G.players.size, 934, 221, { size: 26, color: "#9fd8ff" });
+}
+function drawInstructionBanner() {
+  const str = "💬 Comment RED or BLUE to join!   🎁 Gift a ROSE to attack!   ❤️ Tap to push!";
+  const size = fitSize(str, 1000, 31);
+  const g = ctx.createLinearGradient(0, 248, 0, 306);
+  g.addColorStop(0, "#ffe98a"); g.addColorStop(1, "#ffb52e");
+  ctx.fillStyle = g; rr(24, 248, W - 48, 58, 29); ctx.fill();
+  ctx.strokeStyle = "#8a5a00"; ctx.lineWidth = 3; ctx.stroke();
+  text(str, 540, 278, { size, color: "#2a1503", stroke: false, weight: 900 });
+}
+function drawComebackPill() {
+  const lt = G.comebackTeam;
+  if (!lt || G.phase !== "battle") return;
+  const pulse = 1 + Math.sin(T * 7) * .04;
+  ctx.save(); ctx.translate(342, 336); ctx.scale(pulse, pulse);
+  const g = ctx.createLinearGradient(-215, 0, 215, 0);
+  g.addColorStop(0, "#ff8a1e"); g.addColorStop(1, "#ff2e63");
+  ctx.fillStyle = g; rr(-215, -27, 430, 54, 27); ctx.fill();
+  ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 3.5; ctx.stroke();
+  text("🔥 " + TEAM[lt].name + " COMEBACK x2 — gifts hit DOUBLE!", 0, 1, { size: 25 });
+  ctx.restore();
+}
+function drawLeaderboard() {
+  const x = 724, y = 322, w = 332, h = 302;
+  ctx.fillStyle = "rgba(6,6,22,.78)"; rr(x, y, w, h, 24); ctx.fill();
+  ctx.strokeStyle = "rgba(255,215,94,.6)"; ctx.lineWidth = 3; ctx.stroke();
+  text("👑 TOP GIFTERS", x + w / 2, y + 38, { size: 31, color: "#ffd75e", glow: "rgba(255,190,40,.6)", glowBlur: 10 });
+  const leaders = sessionLeaders();
+  if (!leaders.length) {
+    text("Gift a 🌹 to lead!", x + w / 2, y + 150, { size: 27, color: "#fff" });
+    text("Leaderboard lives all session", x + w / 2, y + 196, { size: 20, color: "rgba(255,255,255,.65)", stroke: false });
+    return;
+  }
+  const medals = ["#ffd75e", "#cfd6e4", "#e89b5a"];
+  leaders.forEach((s, i) => {
+    const ry = y + 102 + i * 68;
+    ctx.fillStyle = medals[i];
+    ctx.beginPath(); ctx.arc(x + 38, ry, 21, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = "#2a1503"; ctx.font = "900 24px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(i + 1), x + 38, ry + 1);
+    drawAvatarCircle(x + 86, ry, 24, s.name, s.avatarUrl, hashStr(s.key) % 360, null);
+    text(truncate("@" + s.name, 13), x + 122, ry - 2, { size: 25, align: "left", color: i === 0 ? "#ffd75e" : "#fff" });
+    text(fmtNum(s.coins) + " 🪙", x + w - 18, ry + 24, { size: 21, align: "right", color: "#ffd75e", stroke: false });
+    if (i === 0) text("👑", x + w - 40, ry - 26, { size: 30 });
+  });
+}
+function drawTicker() {
+  const x = 24, y = 1772, w = W - 48, h = 108;
+  ctx.fillStyle = "rgba(6,6,22,.82)"; rr(x, y, w, h, 22); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.22)"; ctx.lineWidth = 2.5; ctx.stroke();
+  text("📣", x + 34, y + 33, { size: 30, stroke: false });
+  const items = G.tickers.slice(0, 2);
+  items.forEach((tk, i) => {
+    const age = T - tk.t;
+    const alpha = i === 0 ? clamp(1 - Math.max(0, age - 5) / 2, 0, 1) : .55;
+    const slide = i === 0 ? clamp(1 - age * 4, 0, 1) * 26 : 0;
+    const str = truncate(tk.text, 52);
+    const size = fitSize(str, w - 110, i === 0 ? 30 : 23);
+    text(str, x + 66 + slide, y + (i === 0 ? 34 : 78), { size, align: "left", color: tk.color, alpha });
+  });
+  if (!items.length) text("Comment RED or BLUE to join the battle!", x + 66, y + 42, { size: 27, align: "left", color: "#fff" });
+}
+function popScale(start, dur = .25) {
+  const t = clamp((T - start) / dur, 0, 1);
+  return .6 + .4 * (1 - Math.pow(1 - t, 3)) * 1.12 - .12 * t;
+}
+function drawThankBanner() {
+  const b = G.thank;
+  if (!b || T > b.until) return;
+  const age = T - b.start;
+  const alpha = age > 2.5 ? clamp((3 - age) / .5, 0, 1) : 1;
+  const team = TEAM[b.team], tier = TIERS[b.tierIdx];
+  const x = 130, y = 676, w = 820, h = 178;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(540, y + h / 2); ctx.scale(popScale(b.start), popScale(b.start)); ctx.translate(-540, -(y + h / 2));
+  const g = ctx.createLinearGradient(x, y, x + w, y);
+  g.addColorStop(0, team.dark); g.addColorStop(.5, "#241243"); g.addColorStop(1, team.dark);
+  ctx.fillStyle = g; rr(x, y, w, h, 34); ctx.fill();
+  ctx.strokeStyle = b.tierIdx >= 4 ? "#ffd75e" : team.main; ctx.lineWidth = b.tierIdx >= 3 ? 7 : 5;
+  ctx.shadowColor = team.glow; ctx.shadowBlur = 24;
+  ctx.stroke(); ctx.shadowBlur = 0;
+  drawAvatarCircle(x + 108, y + h / 2, 58, b.name, b.avatarUrl, hashStr(b.name.toLowerCase()) % 360, null);
+  text("THANK YOU!", x + 190, y + 44, { size: 33, align: "left", color: "#ffd75e" });
+  const nameStr = "@" + truncate(b.name, 16);
+  text(nameStr, x + 190, y + 96, { size: fitSize(nameStr, 430, 52), align: "left", color: "#fff" });
+  text(tier.emoji + " " + truncate(String(b.giftName), 18) + "  ·  " + fmtNum(b.coins) + " 🪙", x + 190, y + 142, { size: 30, align: "left", color: team.light });
+  text(tier.emoji, x + w - 78, y + h / 2 - 8, { size: 86, stroke: false });
+  text(tier.name, x + w - 78, y + h - 32, { size: fitSize(tier.name, 170, 24), color: "#ffd75e" });
+  ctx.restore();
+}
+function drawBigBanner() {
+  const b = G.banner;
+  if (!b || T > b.until) return;
+  const age = T - b.start;
+  const fade = age > b.dur - .4 ? clamp((b.until - T) / .4, 0, 1) : 1;
+  const sc = popScale(b.start, .3);
+  ctx.save(); ctx.globalAlpha = fade;
+  ctx.translate(398, 545); ctx.scale(sc, sc); // left of the leaderboard panel
+  text(b.title, 0, 0, { size: fitSize(b.title, 650, 74), color: b.color, glow: b.color, glowBlur: 26 });
+  if (b.sub) text(b.sub, 0, 68, { size: fitSize(b.sub, 620, 33), color: "#fff" });
+  ctx.restore();
+}
+function drawCountdownAndMVP() {
+  if (G.phase === "countdown") {
+    const left = Math.ceil(CONFIG.countdownSeconds - G.phaseT);
+    const frac = 1 - ((CONFIG.countdownSeconds - G.phaseT) % 1);
+    const sc = .7 + frac * .5;
+    ctx.save(); ctx.translate(540, 835); ctx.scale(sc, sc);
+    text(String(Math.max(1, left)), 0, 0, { size: 260, color: "#ffd75e", glow: "rgba(255,190,40,.9)", glowBlur: 40 });
+    ctx.restore();
+    text("ROUND " + G.roundNum + " — GET READY!", 540, 640, { size: fitSize("ROUND " + G.roundNum + " — GET READY!", 900, 56), color: "#fff", glow: "rgba(255,255,255,.5)", glowBlur: 16 });
+    text("RED ◀ push the crown right ▶ BLUE", 540, 1090, { size: 34, color: "#fff" });
+  }
+  if (G.phase === "celebrate" && G.phaseT > 2.1 && G.mvp) {
+    const x = 170, y = 560, w = 740, h = 220;
+    ctx.fillStyle = "rgba(10,6,26,.88)"; rr(x, y, w, h, 36); ctx.fill();
+    ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 6;
+    ctx.shadowColor = "rgba(255,190,40,.8)"; ctx.shadowBlur = 28; ctx.stroke(); ctx.shadowBlur = 0;
+    drawAvatarCircle(x + 105, y + h / 2, 62, G.mvp.name, G.mvp.avatarUrl, G.mvp.hue, G.mvp.skin);
+    text("🏆 ROUND MVP", x + 195, y + 52, { size: 38, align: "left", color: "#ffd75e" });
+    const ns = "@" + truncate(G.mvp.name, 16);
+    text(ns, x + 195, y + 112, { size: fitSize(ns, 470, 54), align: "left", color: "#fff" });
+    text(fmtNum(G.mvp.roundPts) + " pts  ·  " + fmtNum(G.mvp.roundCoins) + " 🪙 gifted", x + 195, y + 168, { size: 29, align: "left", color: TEAM[G.mvp.team].light });
+    drawCrownShape(x + w - 78, y + 52, 92, Math.sin(T * 3) * .08, .5);
+  }
+}
+function drawFloaters() {
+  for (const f of G.floaters) {
+    const age = T - f.t;
+    const alpha = age > f.life - .4 ? clamp((f.life - age) / .4, 0, 1) : 1;
+    text(f.str, f.x, f.y, { size: f.size, color: f.color, alpha, glow: f.color, glowBlur: 10 });
+  }
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake) * .6, rand(-G.shake, G.shake) * .6);
+  drawBackground();
+  drawPit("red"); drawPit("blue");
+  drawPlatformAndTrack();
+  drawCrown();
+  drawFighters();
+  drawDragon();
+  drawParticles();
+  drawKingSky();
+  ctx.restore();
+
+  drawLeaderboard();
+  drawScoreBar();
+  drawInstructionBanner();
+  drawComebackPill();
+  drawCountdownAndMVP();
+  drawBigBanner();
+  drawThankBanner();
+  drawFloaters();
+  drawTicker();
+
+  if (T < G.slowUntil) { // slow-mo edge tint
+    const g = ctx.createRadialGradient(540, 960, 420, 540, 960, 1150);
+    g.addColorStop(0, "rgba(70,140,255,0)"); g.addColorStop(1, "rgba(70,140,255,.34)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  if (G.flash > 0) { ctx.fillStyle = "rgba(255,244,214," + (G.flash * .85) + ")"; ctx.fillRect(0, 0, W, H); }
+  // vignette
+  const v = ctx.createRadialGradient(540, 960, 620, 540, 960, 1280);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.38)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+/* ---------------- main loop & boot ---------------- */
+let lastTs = performance.now();
+function loop(ts) {
+  requestAnimationFrame(loop);
+  let raw = Math.min(.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (!(raw > 0)) raw = .016;
+  T += raw;
+  G.timeScale = T < G.slowUntil ? .25 : 1;
+  update(raw, raw * G.timeScale);
+  draw();
+}
+spawnBotInitial();
+prepareRound();
+addTicker("👑 CROWN CLASH — comment RED or BLUE to join!", "#ffd75e");
+addTicker("🎁 Gift a Rose to attack the enemy pit!", "#ff8fb3");
+connectWS();
+requestAnimationFrame(loop);
+
+/* small public API for console tinkering / automated checks */
+window.CrownClash = { CONFIG, handleChat, handleLike, handleGift, handleFollow, handleShare, runSim,
+  state: G, ensurePlayer, update };
+</script>
+</body>
+</html>
