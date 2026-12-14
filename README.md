@@ -119,13 +119,16 @@ panel (bottom-left) or your keyboard:
 ## 3. Connect real TikTok LIVE events
 
 The game listens to a websocket that emits TikTok LIVE events (chat / like / gift / follow /
-share / member). You only ever edit **one place** — the `CONFIG` object at the top of the
-script in `index.html`:
+share / member / subscribe / viewer counts). The easiest way to connect is the
+**🔌 TikTok LIVE sync** section at the top of the in-game panel (no file edits — it remembers
+your settings in the browser). You can also set everything in the `CONFIG` object at the top
+of the script in `index.html`:
 
 ```js
 const CONFIG = {
   wsUrl: "ws://localhost:8080",   // ← your connector/bridge websocket URL ("" = demo only)
   wsMode: "auto",                 // "auto" | "plain" | "socketio"
+  tiktokUsername: "",             // your @handle, for tiklive-style subscribe messages
   roundSeconds: 75,               // battle length (60–90)
   soundOn: true,                  // synthesized SFX on/off
   ttsOn: false,                   // "Thank you, Mia!" speech — off by default
@@ -137,21 +140,54 @@ const CONFIG = {
 };
 ```
 
-**URL overrides** (no file edits needed): `?ws=wss://…&clean=1&muted=1&tts=1&bots=0&round=60`
+**URL overrides** (no file edits needed): `?ws=wss://…&tt=yourname&clean=1&muted=1&tts=1&bots=0&round=60`
 
-### Connector setups
+### ▶ Go live — recommended: tiklive (no code, same PC as OBS)
 
-- **Plain-JSON websocket bridges** (many "TikTok LIVE Connector" tools expose one, commonly
-  `ws://localhost:8080`): just set `wsUrl` to it and `wsMode: "auto"`. The game reconnects
-  automatically with backoff if the socket drops.
-- **Socket.IO-based connectors** (e.g. the TikTokLiveConnector web example, which serves
-  Socket.IO events on port 8080): set
-  `wsUrl: "ws://localhost:8080/socket.io/?EIO=4&transport=websocket"` and `wsMode: "socketio"`.
+[tiklive](https://github.com/talkaboutdesign/tiklive) is a free local connector server
+(desktop app for macOS/Windows, or `npx tiklive` with Node 22+). It watches your TikTok
+room and broadcasts every event over a websocket. Crown Clash understands its protocol
+directly (envelopes, `streaking` gift flag, live viewer counts — all tested end-to-end).
+
+1. **Start tiklive on your streaming PC** and, in its dashboard (`http://127.0.0.1:8080`),
+   enter **your TikTok @username**. It connects whenever you are live.
+   - If your OBS browser source serves Crown Clash from a different origin than tiklive
+     (e.g. `http://localhost:8000`), start tiklive with
+     `--allow-origin http://localhost:8000` (repeat per origin), otherwise tiklive
+     correctly rejects the cross-origin websocket:
+     ```bash
+     npx tiklive --allow-origin http://localhost:8000
+     ```
+2. **In Crown Clash**, open the panel (🎮), fill in **Your TikTok @username**, click the
+   blue **tiklive server** preset, then **🔌 Connect**. (Or paste
+   `ws://127.0.0.1:8080/ws?username=YOURNAME` into the URL box and Connect — the
+   `?username=` form subscribes without the message.)
+3. The panel pill turns **`● LIVE SYNC`** and the top-right 👥 counter shows your real
+   viewer count. Go live on TikTok — chat/likes/gifts/follows/shares now drive the game,
+   demo bots fade out *and are removed from the leaderboard*, and real gifters take over
+   the Top Gifters board. Disconnect any time with **✖ Disconnect**.
+4. **Before you are live**, test the whole chain with tiklive's fake feed: use username
+   `demo` in step 2 — you'll see demo viewers joining, following and gifting in the game.
+   (For OBS, point the browser source at the PC-hosted page, e.g.
+   `http://localhost:8000/index.html?clean=1`, so the page can reach tiklive on loopback.)
+
+### Other connector setups
+
+- **Socket.IO bridges** (e.g. a server forwarding
+  [zerodytrash/TikTok-Live-Connector](https://github.com/zerodytrash/TikTok-Live-Connector)
+  events via Socket.IO, like the TikTok-Chat-Reader example): click the orange
+  **Socket.IO bridge** preset, or set
+  `wsUrl: "ws://localhost:8080/socket.io/?EIO=4&transport=websocket"`, `wsMode: "socketio"`.
   The overlay speaks just enough Engine.IO/Socket.IO framing to receive `chat`, `like`,
-  `gift`, `follow`, `share`, `member` events.
-- The status pill in the simulate panel shows `DEMO MODE`, `WS CONNECTING…`, `● LIVE WS`,
-  or `WS OFFLINE — RETRY`. When the first real viewer event arrives, demo bots fade away
-  over a few seconds (set `stopBotsWhenReal: false` to keep them).
+  `gift`, `follow`, `share`, `member`, `social` (follow/share) and `subscribe` events.
+- **Plain-JSON websocket bridges** (any server emitting JSON events, commonly
+  `ws://localhost:8080`): paste its URL in the panel and Connect (`wsMode: "auto"`).
+  The game reconnects automatically with backoff if the socket drops.
+- The panel status pill shows `DEMO MODE`, `WS CONNECTING…`, `● LIVE SYNC`,
+  `WS OFFLINE — RETRY`, or `DISCONNECTED`. When the first real viewer event arrives,
+  demo bots fade away and are fully removed — fighters *and* their leaderboard gifts —
+  over ~2 seconds (set `stopBotsWhenReal: false` to keep the bots). Toggling
+  **🤖 Demo bots** off does the same cleanup immediately.
 
 ### Expected event shapes (parsed tolerantly)
 
@@ -172,7 +208,8 @@ name, so *any* gift from any region works — a Rose (1 coin) always triggers at
 ROSE ATTACK. If a connector omits `diamondCount`, a small name-based fallback is used.
 
 **Streakable/combo gifts are handled correctly:** while a streak is running
-(`repeatEnd: false`) each tap fires only the small per-tap effect and counters accumulate;
+(`repeatEnd: false` — tiklive calls this `streaking: true`) each tap fires only the small
+per-tap effect and counters accumulate;
 when the streak ends (`repeatEnd: true`) the big tier effect for the *total* value fires
 once, minus what the small effects already applied — no double-counting. Identical spam
 (50 Roses/sec) is throttled for particles/sound while every push still counts, and the

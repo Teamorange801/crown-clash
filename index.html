@@ -82,6 +82,14 @@
     margin: 11px 2px 6px; font-size: 11px; font-weight: 900; letter-spacing: 1.6px;
     color: #ffd75e; text-transform: uppercase;
   }
+  .plabel:first-child { margin-top: 2px; }
+  .txt {
+    width: 100%; margin: 0 0 6px; padding: 10px 11px; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,.32); background: rgba(255,255,255,.08);
+    color: #fff; font: inherit; font-size: 13px; font-weight: 700;
+  }
+  .txt::placeholder { color: rgba(255,255,255,.42); }
+  .txt:focus { outline: 2px solid #ffd75e; border-color: transparent; }
   .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
   .grid.two { grid-template-columns: repeat(2, 1fr); }
   .gbtn {
@@ -141,6 +149,21 @@
       <button id="btnCollapse" type="button" title="Collapse panel">–</button>
     </div>
     <div id="panelBody">
+      <div class="plabel">🔌 TikTok LIVE sync — go live for real</div>
+      <input id="wsUrlInput" class="txt" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+             placeholder="ws://127.0.0.1:8080/ws?username=yourname">
+      <input id="ttUserInput" class="txt" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Your TikTok @username">
+      <div class="grid two">
+        <button type="button" class="gbtn g-share" id="btnWsConnect">🔌 Connect</button>
+        <button type="button" class="gbtn g-rose" id="btnWsDisconnect">✖ Disconnect</button>
+      </div>
+      <div class="grid two" style="margin-top:6px">
+        <button type="button" class="gbtn g-follow" id="btnPresetTiklive">tiklive server<small>127.0.0.1:8080/ws</small></button>
+        <button type="button" class="gbtn g-light" id="btnPresetSocketio">Socket.IO bridge<small>127.0.0.1:8080/socket.io</small></button>
+      </div>
+      <p class="hint">Run <b>npx tiklive</b> (or the tiklive desktop app) on your streaming PC, enter your
+        TikTok username there, then Connect above. Saved automatically. See README §3.</p>
       <div class="plabel">🎁 Gifts — test every tier</div>
       <div class="grid">
         <button type="button" class="gbtn g-rose"   data-sim="rose">🌹 Send Rose<small>1 coin · key 1</small></button>
@@ -186,6 +209,10 @@ const CONFIG = {
   // set wsMode: "socketio" and use e.g. ws://localhost:8080/socket.io/?EIO=4&transport=websocket
   wsUrl: "",
   wsMode: "auto",            // "auto" | "plain" | "socketio"
+  // Your TikTok @username for tiklive-style servers (they take a
+  // {action:"subscribe", username} message, or ?username= in the URL).
+  // The in-game panel's Connect form also sets these and remembers them.
+  tiktokUsername: "",
 
   roundSeconds: 75,          // battle length (60–90 recommended)
   countdownSeconds: 3,
@@ -214,6 +241,15 @@ if (_qs.get("bots") === "0") CONFIG.botsOnStart = false;
 if (_qs.get("muted") === "1") CONFIG.soundOn = false;
 if (_qs.get("tts") === "1") CONFIG.ttsOn = true;
 if (_qs.get("clean") === "1") document.body.classList.add("ui-hidden");
+if (_qs.get("tt")) CONFIG.tiktokUsername = _qs.get("tt").replace(/^@/, "");
+/* remember panel-entered connection settings across reloads (per browser).
+   Priority: ?ws= URL param > saved panel settings > CONFIG above. */
+try {
+  if (!_qs.has("ws") && localStorage.getItem("cc_wsUrl")) CONFIG.wsUrl = localStorage.getItem("cc_wsUrl");
+  if (!CONFIG.tiktokUsername && localStorage.getItem("cc_ttUser")) CONFIG.tiktokUsername = localStorage.getItem("cc_ttUser").replace(/^@/, "");
+  const savedMode = localStorage.getItem("cc_wsMode");
+  if (savedMode && !_qs.has("ws")) CONFIG.wsMode = savedMode;
+} catch (e) { /* private mode etc. — CONFIG values still work */ }
 
 /* ---------------- constants & helpers ---------------- */
 const W = 1080, H = 1920;
@@ -295,6 +331,8 @@ const G = {
   nextBotAt: 1.4, hasReal: false, realAnnounced: false,
   lastCount: 99, windPhase: rand(0, 9),
   lastFollowSay: -9, lastTTS: -9,
+  viewerCount: 0,          // real viewer count from connector (roomUser/viewers/status), 0 = use fighter count
+  seenMsgIds: new Set(),   // dedupe replayed connector events across reconnects
 };
 const SKINS = ["#ffd9b3", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffe3c8"];
 const HAIR  = ["#2b2118", "#5b3a1e", "#c98a2d", "#111111", "#7a4a21", "#d9d9d9", "#e75480"];
@@ -321,6 +359,9 @@ function ensurePlayer(rawName, teamHint, opts = {}) {
   let p = G.players.get(key);
   if (p) {
     if (opts.avatarUrl) p.avatarUrl = opts.avatarUrl;
+    // a real viewer (or the simulate panel) with a bot's name claims the fighter —
+    // from now on they're a genuine player, so bot cleanup won't remove them
+    if (opts.claimByHuman && p.isBot) p.isBot = false;
     if (teamHint && teamHint !== p.team && opts.switchTeam !== false) {
       p.team = teamHint; p.seq = ++G.seq; p.justSpawned = true;
       const idx = teamPlayers(teamHint).length;
@@ -348,8 +389,18 @@ function ensurePlayer(rawName, teamHint, opts = {}) {
 }
 function addSessionGift(p, coins) {
   let s = G.session.get(p.key);
-  if (!s) { s = { key: p.key, name: p.name, avatarUrl: p.avatarUrl, team: p.team, coins: 0, gifts: 0 }; G.session.set(p.key, s); }
-  s.coins += coins; s.gifts += 1; s.team = p.team; if (p.avatarUrl) s.avatarUrl = p.avatarUrl;
+  if (!s) { s = { key: p.key, name: p.name, avatarUrl: p.avatarUrl, team: p.team, coins: 0, gifts: 0, isBot: p.isBot }; G.session.set(p.key, s); }
+  s.coins += coins; s.gifts += 1; s.team = p.team; s.isBot = p.isBot; if (p.avatarUrl) s.avatarUrl = p.avatarUrl;
+  // celebrate a brand-new session leader taking the crown
+  if (!p.isBot && coins > 0) {
+    const lead = sessionLeaders()[0];
+    if (lead && lead.key === p.key && G._leaderKey && G._leaderKey !== p.key) {
+      addTicker("👑 @" + p.name + " is now the TOP Gifter!", "#ffd75e");
+      floater(884, 300, "👑 NEW TOP GIFTER!", "#ffd75e", 34);
+      sfx("chirp");
+    }
+    if (lead) G._leaderKey = lead.key;
+  }
 }
 function sessionLeaders() { return [...G.session.values()].filter(s => s.coins > 0).sort((a, b) => b.coins - a.coins).slice(0, 3); }
 
@@ -652,7 +703,7 @@ function handleChat(user, comment, source) {
   if (iRed >= 0 && (iBlue < 0 || iRed < iBlue)) explicit = "red";
   else if (iBlue >= 0) explicit = "blue";
   const existed = G.players.has(cleanName(user.name).toLowerCase());
-  const p = ensurePlayer(user.name, explicit, { avatarUrl: user.avatarUrl, displayName: user.displayName, switchTeam: !!explicit });
+  const p = ensurePlayer(user.name, explicit, { avatarUrl: user.avatarUrl, displayName: user.displayName, switchTeam: !!explicit, claimByHuman: source !== "bot" });
   p.energy = 1; p.roundPts += explicit ? 2 : 1;
   if (!existed) {
     spawnPop(p, "+ " + TEAM[p.team].name + " SOLDIER", TEAM[p.team].light);
@@ -691,7 +742,7 @@ function handleLike(user, count, source) {
 function handleFollow(user, source) {
   markReal(source);
   const existed = G.players.has(cleanName(user.name).toLowerCase());
-  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName, claimByHuman: source !== "bot" });
   p.energy = 1; p.spotlightUntil = T + 6; p.roundPts += 3;
   confetti(p.x, p.y - 90 * p.scale, 20, p.team);
   spawnPop(p, "👋 NEW SOLDIER!", "#ffd75e");
@@ -707,14 +758,14 @@ function handleFollow(user, source) {
 function handleMember(user, source) { // TikTok "member" = joined the live
   markReal(source);
   const existed = G.players.has(cleanName(user.name).toLowerCase());
-  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName, claimByHuman: source !== "bot" });
   if (!existed) { spawnPop(p, "+ " + TEAM[p.team].name, TEAM[p.team].light); addTicker("👀 @" + p.name + " joined " + TEAM[p.team].name, TEAM[p.team].light); }
   p.justSpawned = false;
   return p;
 }
 function handleShare(user, source) {
   markReal(source);
-  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName });
+  const p = ensurePlayer(user.name, user.teamHint || null, { avatarUrl: user.avatarUrl, displayName: user.displayName, claimByHuman: source !== "bot" });
   G.shareBoostUntil[p.team] = T + 10;
   p.energy = 1; p.roundPts += 4;
   for (const f of teamPlayers(p.team)) f.energy = 1;
@@ -736,7 +787,7 @@ function fallbackGiftValue(name) {
 }
 function handleGift(g, source) {
   markReal(source);
-  const p = ensurePlayer(g.name, g.teamHint || null, { avatarUrl: g.avatarUrl, displayName: g.displayName });
+  const p = ensurePlayer(g.name, g.teamHint || null, { avatarUrl: g.avatarUrl, displayName: g.displayName, claimByHuman: source !== "bot" });
   const giftName = String(g.giftName || "Gift");
   let coinsPer = Math.round(Number(g.diamondCount) || 0);
   if (coinsPer <= 0) coinsPer = fallbackGiftValue(giftName);
@@ -791,32 +842,78 @@ function setWsStatus(str, live) {
   if (el) { el.textContent = str; el.classList.toggle("live", !!live); }
 }
 function wsIsSocketIO() { return CONFIG.wsMode === "socketio" || /socket\.io/.test(CONFIG.wsUrl || ""); }
-function dispatchSocketEvent(typeRaw, payload) {
+function dispatchSocketEvent(typeRaw, payload, replayFlag) {
   if (!payload || typeof payload !== "object") return;
-  markReal("ws");
-  const o = payload;
+  let o = payload;
+  let replay = replayFlag === true || o.replay === true;
+  // tiklive envelope: {type:"event", username, event:{type:"gift", ...}}
+  if (o.event && typeof o.event === "object") { o = o.event; typeRaw = o.type || typeRaw; }
+  const t = String(typeRaw || o.type || (typeof o.event === "string" ? o.event : "") || o.eventName || "").toLowerCase();
+  if (t === "hello") return; // tiklive greeting — nothing to do
+
+  // dedupe replayed events after a reconnect (tiklive replays history with replay:true)
+  const msgId = o.msgId != null ? o.msgId : o.msg_id;
+  if (msgId != null && msgId !== "" && msgId !== "0") {
+    const id = String(msgId);
+    if (replay && G.seenMsgIds.has(id)) return;
+    G.seenMsgIds.add(id);
+    if (G.seenMsgIds.size > 800) G.seenMsgIds.delete(G.seenMsgIds.values().next().value);
+  }
+
   const data = (o.data && typeof o.data === "object") ? Object.assign({}, o.data, o) : o;
-  const t = String(typeRaw || o.type || o.event || o.eventName || "").toLowerCase();
+
+  // tiklive session status: {type:"status", status:{state, stats:{viewers,...}}}
+  if (t === "status") {
+    const st = (o.status && typeof o.status === "object") ? o.status : o;
+    const vc = st.stats && st.stats.viewers != null ? st.stats.viewers : st.viewerCount;
+    if (vc != null) G.viewerCount = Math.max(0, Math.round(Number(vc) || 0));
+    markReal("ws");
+    return;
+  }
+  markReal("ws");
+
+  // viewer-count-only events (tiklive "viewers", zerodytrash bridge "roomUser")
+  if (/roomuser/.test(t) || t === "viewers") {
+    const vc = pickVal(data.viewerCount, data.viewer_count, data.count);
+    if (vc != null) G.viewerCount = Math.max(0, Math.round(Number(vc) || 0));
+    return;
+  }
+
   const user = extractUser(data);
   const teamHint = extractTeam(data, user);
   if (user) user.teamHint = teamHint;
 
   const isGift  = /gift|diamond/.test(t) || data.diamondCount != null || data.giftName != null || data.gift != null;
   const isLike  = /like/.test(t) || data.likeCount != null;
-  const isShare = /share/.test(t);
-  const isFollow= /follow/.test(t);
-  const isMember= /member|join|audience|viewer/.test(t);
-  const comment = data.comment != null ? data.comment : (data.text != null ? data.text : (data.message != null ? data.message : data.content));
-  const isChat  = /chat|comment|message/.test(t) || (comment != null && !isGift);
+  // zerodytrash bridges emit follow/share as one "social" event — tell them apart by
+  // displayType/label ("..._follow_..." / "..._share...", "followed the host" / "shared")
+  let socialKind = null;
+  if (/social/.test(t)) {
+    const blob = String((data.displayType || "") + " " + (data.label || "") + " " + (data.action || "")).toLowerCase();
+    if (/follow/.test(blob)) socialKind = "follow";
+    else if (/share/.test(blob)) socialKind = "share";
+  }
+  const isShare = socialKind === "share" || /share/.test(t);
+  const isFollow= socialKind === "follow" || /follow|subscribe|subscri/.test(t);
+  const isMember= /member|join|audience/.test(t);
+  const comment = pickVal(data.comment, data.text, data.message, data.content, data.question);
+  const isChat  = /chat|comment|message|question/.test(t) || (comment != null && !isGift);
 
   if (isGift && user) {
     const gft = data.gift && typeof data.gift === "object" ? data.gift : data;
+    const repeatCount = pickVal(gft.repeatCount, gft.repeat, data.repeatCount, 1);
+    let diamondCount = pickVal(gft.diamondCount, gft.diamonds, gft.coinCount, gft.coins, data.diamondCount, data.diamonds, data.value);
+    if (diamondCount == null && data.totalDiamonds != null) // tiklive also sends the streak total
+      diamondCount = Number(repeatCount) > 0 ? data.totalDiamonds / Number(repeatCount) : data.totalDiamonds;
+    let repeatEnd = pickVal(gft.repeatEnd, data.repeatEnd);
+    if (repeatEnd == null) { // tiklive uses the inverse flag: streaking:true while in progress
+      const streaking = pickVal(gft.streaking, data.streaking);
+      if (streaking != null) repeatEnd = !streaking;
+    }
     handleGift({
       name: user.name, displayName: user.displayName, avatarUrl: user.avatarUrl, teamHint,
       giftName: pickVal(gft.giftName, gft.name, data.giftName, "Gift"),
-      diamondCount: pickVal(gft.diamondCount, gft.diamonds, gft.coinCount, gft.coins, data.diamondCount, data.diamonds, data.value),
-      repeatCount: pickVal(gft.repeatCount, gft.repeat, data.repeatCount, 1),
-      repeatEnd: gft.repeatEnd != null ? gft.repeatEnd : (data.repeatEnd != null ? data.repeatEnd : undefined),
+      diamondCount, repeatCount, repeatEnd,
       giftId: pickVal(gft.giftId, gft.id, data.giftId),
     }, "ws");
   } else if (isLike && user) {
@@ -824,7 +921,7 @@ function dispatchSocketEvent(typeRaw, payload) {
   } else if (isShare && user) {
     handleShare(user, "ws");
   } else if (isFollow && user) {
-    handleFollow(user, "ws");
+    handleFollow(user, "ws"); // follows AND subscriptions both spawn a soldier
   } else if (isChat && user && comment != null) {
     handleChat(user, comment, "ws");
   } else if (isMember && user) {
@@ -855,6 +952,10 @@ function extractUser(o) {
   return { name: cleanName(name), displayName: nickname ? String(nickname) : undefined,
            avatarUrl: avatarUrl ? String(avatarUrl) : undefined };
 }
+let sockioSent = false;
+function sendSockioConnect() {
+  if (ws && !sockioSent) { sockioSent = true; try { ws.send("40"); } catch (e) {} }
+}
 function parseSocketRaw(raw) {
   if (typeof raw !== "string" || !raw) return;
   const first = raw[0];
@@ -867,7 +968,8 @@ function parseSocketRaw(raw) {
       } catch (e) {}
       return;
     }
-    if (first === "0" || first === "4" || first === "1") return;                   // handshake/connect/close acks
+    if (first === "0") { sendSockioConnect(); return; }                             // engine.io open -> join default namespace
+    if (first === "4" || first === "1") return;                                     // connect/close acks
   }
   let msg;
   try { msg = JSON.parse(raw); } catch (e) { return; }
@@ -877,27 +979,72 @@ function parseSocketRaw(raw) {
     dispatchSocketEvent(msg.type || msg.event || msg.eventName, (msg.data && typeof msg.data === "object") ? Object.assign({}, msg.data, msg) : msg);
   }
 }
-function connectWS() {
-  if (!CONFIG.wsUrl) { setWsStatus("DEMO MODE", false); return; }
-  setWsStatus("WS CONNECTING…", false);
+let wsIntentionalClose = false, wsTimer = null;
+function subscribeTiklive() {
+  // tiklive-style servers: follow a streamer by sending a subscribe message.
+  // (If the URL already contains ?username=…, the server subscribes by itself —
+  // sending it again is harmless, it just replaces the previous subscription.)
+  const u = String(CONFIG.tiktokUsername || "").replace(/^@/, "").trim();
+  if (!u || !ws || ws.readyState !== 1) return;
   try {
-    ws = new WebSocket(CONFIG.wsUrl);
+    ws.send(JSON.stringify({ action: "subscribe", username: u,
+      events: ["chat", "gift", "like", "follow", "share", "join", "subscribe", "viewers", "question"] }));
+  } catch (e) {}
+}
+function connectWS() {
+  if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+  if (!CONFIG.wsUrl) { setWsStatus("DEMO MODE", false); return; }
+  wsIntentionalClose = false; sockioSent = false;
+  setWsStatus("WS CONNECTING…", false);
+  let myWs;
+  try {
+    myWs = new WebSocket(CONFIG.wsUrl);
+    ws = myWs;
   } catch (e) {
-    setWsStatus("WS ERROR", false); scheduleReconnect(); return;
+    setWsStatus("WS ERROR — RETRY", false); scheduleReconnect(); return;
   }
-  ws.onopen = () => {
+  myWs.onopen = () => {
+    if (ws !== myWs) return;
     wsRetry = 0;
-    setWsStatus("● LIVE WS", true);
+    setWsStatus("● LIVE SYNC", true);
     addTicker("🔌 Connected to TikTok LIVE events!", "#7CFC9B");
-    if (wsIsSocketIO()) { try { ws.send("40"); } catch (e) {} }
+    if (wsIsSocketIO()) sendSockioConnect(); else subscribeTiklive();
   };
-  ws.onmessage = ev => parseSocketRaw(ev.data);
-  ws.onclose = () => { setWsStatus("WS OFFLINE — RETRY", false); scheduleReconnect(); };
-  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+  myWs.onmessage = ev => { if (ws === myWs) parseSocketRaw(ev.data); };
+  myWs.onclose = () => {
+    if (ws !== myWs) return; // stale socket replaced by a manual reconnect
+    sockioSent = false; G.viewerCount = 0;
+    if (wsIntentionalClose) { setWsStatus("DISCONNECTED", false); return; }
+    setWsStatus("WS OFFLINE — RETRY", false); scheduleReconnect();
+  };
+  myWs.onerror = () => { if (ws === myWs) { try { myWs.close(); } catch (e) {} } };
 }
 function scheduleReconnect() {
+  if (wsIntentionalClose || !CONFIG.wsUrl) return;
   wsRetry = Math.min(wsRetry + 1, 6);
-  setTimeout(connectWS, 1000 * wsRetry);
+  if (wsTimer) clearTimeout(wsTimer);
+  wsTimer = setTimeout(connectWS, 1000 * wsRetry);
+}
+function disconnectWS() {
+  wsIntentionalClose = true;
+  if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+  if (ws) { try { ws.close(); } catch (e) {} }
+  ws = null; G.viewerCount = 0;
+  setWsStatus("DISCONNECTED", false);
+}
+function setWsConnection(url, mode, username) {
+  CONFIG.wsUrl = String(url || "").trim();
+  if (mode) CONFIG.wsMode = mode;
+  CONFIG.tiktokUsername = String(username || "").trim().replace(/^@/, "");
+  try {
+    if (CONFIG.wsUrl) localStorage.setItem("cc_wsUrl", CONFIG.wsUrl); else localStorage.removeItem("cc_wsUrl");
+    if (CONFIG.tiktokUsername) localStorage.setItem("cc_ttUser", CONFIG.tiktokUsername); else localStorage.removeItem("cc_ttUser");
+    localStorage.setItem("cc_wsMode", CONFIG.wsMode);
+  } catch (e) {}
+  if (ws) { wsIntentionalClose = true; try { ws.close(); } catch (e) {} ws = null; }
+  wsRetry = 0;
+  addTicker(CONFIG.wsUrl ? "🔌 Connecting to TikTok LIVE…" : "🔌 Disconnected — demo mode", "#7CFC9B");
+  connectWS();
 }
 
 /* ---------------- demo bots ---------------- */
@@ -915,12 +1062,24 @@ function nextUnusedBotName() {
   }
   return "Fan" + randi(100, 999);
 }
+function removeBotPlayers() {
+  // bots go away COMPLETELY: fighter off the field AND their gifts off the
+  // session leaderboard (claimed-by-a-human fighters are no longer isBot, so they stay)
+  for (const [k, p] of [...G.players.entries()]) if (p.isBot) { G.players.delete(k); G.session.delete(k); }
+  for (const [k, s] of [...G.session.entries()]) if (s.isBot && !G.players.has(k)) G.session.delete(k);
+  const lead = sessionLeaders()[0];
+  G._leaderKey = lead ? lead.key : null;
+}
+function setBotsEnabled(on) {
+  G.botsOn = !!on;
+  if (!on) addTicker("🤖 Demo bots off — removing bot fighters and their gifts", "#9fd8ff");
+}
 function updateBots(rawDt) {
   const target = (G.botsOn && !(G.hasReal && CONFIG.stopBotsWhenReal)) ? 1 : 0;
   if (G.botsPresence < target) G.botsPresence = Math.min(target, G.botsPresence + rawDt * .5);
-  else if (G.botsPresence > target) G.botsPresence = Math.max(target, G.botsPresence - rawDt * .25);
+  else if (G.botsPresence > target) G.botsPresence = Math.max(target, G.botsPresence - rawDt * .6);
   if (target === 0 && G.botsPresence <= .02) {
-    for (const [k, p] of [...G.players.entries()]) if (p.isBot) G.players.delete(k);
+    removeBotPlayers();
     return;
   }
   if (target === 1 && G.botsPresence > .6 && teamPlayers("red").length + teamPlayers("blue").length < 4) spawnBotInitial();
@@ -970,7 +1129,7 @@ function computeMVP() {
 }
 function endRound(winner) {
   G.winner = winner; G.loser = other(winner);
-  G.wins[winner]++;
+  G.wins[winner]++; G.lastWinAt = T;
   G.phase = "celebrate"; G.phaseT = 0; G.celebrateFxT = 0;
   G.crownPos = clamp(G.crownPos, -92, 92);
   if (winner === "red") G.crownPos = Math.max(G.crownPos, 60); else G.crownPos = Math.min(G.crownPos, -60);
@@ -1029,6 +1188,10 @@ document.querySelectorAll("[data-sim]").forEach(btn => {
 const SIM_KEYS = { "1": "rose", "2": "lightning", "3": "rocket", "4": "dragon", "5": "meteor", "6": "galaxy",
   "l": "likes100", "f": "follower", "b": "blue", "n": "red", "s": "share" };
 document.addEventListener("keydown", e => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) {
+    if (e.key === "Enter") e.target.blur();
+    return; // typing a URL/username must not fire game shortcuts
+  }
   if (e.repeat && !SIM_KEYS[e.key.toLowerCase()]) return;
   const k = e.key.toLowerCase();
   if (k === "h") { document.body.classList.toggle("ui-hidden"); return; }
@@ -1052,13 +1215,13 @@ function syncControlIcons() {
 function toggleSound() { CONFIG.soundOn = !CONFIG.soundOn; if (CONFIG.soundOn) unlockAudio(); syncControlIcons(); }
 function toggleTTS() { CONFIG.ttsOn = !CONFIG.ttsOn; syncControlIcons(); if (CONFIG.ttsOn) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("Crown Clash shout-outs on")); } catch (e) {} } }
 btnSound.addEventListener("click", toggleSound);
-btnBots.addEventListener("click", () => { G.botsOn = !G.botsOn; syncControlIcons(); });
+btnBots.addEventListener("click", () => { setBotsEnabled(!G.botsOn); syncControlIcons(); });
 btnPanel.addEventListener("click", () => panel.classList.toggle("hidden"));
 btnCollapse.addEventListener("click", ev => {
   panel.classList.toggle("collapsed");
   ev.currentTarget.textContent = panel.classList.contains("collapsed") ? "+" : "–";
 });
-chkBots.addEventListener("change", () => { G.botsOn = chkBots.checked; syncControlIcons(); });
+chkBots.addEventListener("change", () => { setBotsEnabled(chkBots.checked); syncControlIcons(); });
 chkSound.addEventListener("change", () => { CONFIG.soundOn = chkSound.checked; if (CONFIG.soundOn) unlockAudio(); syncControlIcons(); });
 chkTTS.addEventListener("change", () => { CONFIG.ttsOn = chkTTS.checked; syncControlIcons(); });
 syncControlIcons();
@@ -1069,6 +1232,27 @@ if (!_qs.has("panel") && window.matchMedia("(max-width: 700px), (pointer: coarse
   panel.classList.add("collapsed");
   btnCollapse.textContent = "+";
 }
+
+/* TikTok LIVE sync controls (panel) */
+const wsUrlInput = document.getElementById("wsUrlInput"), ttUserInput = document.getElementById("ttUserInput");
+wsUrlInput.value = CONFIG.wsUrl || "";
+ttUserInput.value = CONFIG.tiktokUsername || "";
+function panelConnect(mode) {
+  unlockAudio();
+  setWsConnection(wsUrlInput.value, mode || "auto", ttUserInput.value);
+}
+document.getElementById("btnWsConnect").addEventListener("click", () => panelConnect("auto"));
+document.getElementById("btnWsDisconnect").addEventListener("click", () => disconnectWS());
+document.getElementById("btnPresetTiklive").addEventListener("click", () => {
+  wsUrlInput.value = "ws://127.0.0.1:8080/ws";
+  if (/^@?[\w.]+$/.test(ttUserInput.value.trim())) panelConnect("plain");
+  else { panelConnect("plain"); ttUserInput.focus(); }
+});
+document.getElementById("btnPresetSocketio").addEventListener("click", () => {
+  wsUrlInput.value = "ws://127.0.0.1:8080/socket.io/?EIO=4&transport=websocket";
+  panelConnect("socketio");
+});
+for (const inp of [wsUrlInput, ttUserInput]) inp.addEventListener("keydown", e => { if (e.key === "Enter") panelConnect("auto"); });
 
 /* offline/install support when served over HTTPS (e.g. GitHub Pages) or localhost */
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
@@ -1184,6 +1368,12 @@ function updateEffects(dt) {
         ring(p.x, p.y - 76 * p.scale, "#ffffff", 8, 120, .4);
       }
     }
+  }
+  // golden trail when the crown is flying
+  if (G.phase === "battle" && Math.abs(G.crownVel) > 6 && Math.random() < .7) {
+    addParticle({ x: crownScreenX() - Math.sign(G.crownVel) * rand(60, 120), y: rand(940, 1010),
+      vx: -G.crownVel * rand(2, 5), vy: rand(-30, 30), life: rand(.3, .6), max: .6,
+      size: rand(4, 9), color: pick(["#ffd75e", "#ffe98a", "#ffffff"]), type: "spark", drag: 1 });
   }
   // stale streaks eventually expire (connector never sent repeatEnd)
   for (const [k, pend] of [...G.pendingStreaks.entries()]) if (T - pend.at > 20) G.pendingStreaks.delete(k);
@@ -1302,6 +1492,10 @@ function drawBackground() {
     ctx.fillStyle = col;
     ctx.beginPath(); ctx.moveTo(sx, 300); ctx.lineTo(430, 1060); ctx.lineTo(650, 1060); ctx.closePath(); ctx.fill();
   }
+  // one slowly sweeping centre beam
+  const sweepX = 540 + Math.sin(T * .45) * 300;
+  ctx.fillStyle = "rgba(255,230,160,.05)";
+  ctx.beginPath(); ctx.moveTo(540, 300); ctx.lineTo(sweepX - 120, 1060); ctx.lineTo(sweepX + 120, 1060); ctx.closePath(); ctx.fill();
   // bunting under the instruction banner
   ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(20, 318); ctx.quadraticCurveTo(540, 372, 1060, 318); ctx.stroke();
@@ -1484,9 +1678,14 @@ function drawFighterBody(p, fallAng) {
   } else if (p.hairStyle === 1) { // bun
     ctx.beginPath(); ctx.arc(-4, hy - 24, 8, 0, 6.2832); ctx.fill();
   }
-  // face
+  // face (with occasional blinks)
   ctx.fillStyle = "#20142a";
-  ctx.beginPath(); ctx.arc(5, hy - 1, 2.6, 0, 6.2832); ctx.arc(14, hy - 1, 2.6, 0, 6.2832); ctx.fill();
+  if (((T + p.phase) % 3.7) < .12) {
+    ctx.strokeStyle = "#20142a"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(2, hy - 1); ctx.lineTo(8, hy - 1); ctx.moveTo(11, hy - 1); ctx.lineTo(17, hy - 1); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(5, hy - 1, 2.6, 0, 6.2832); ctx.arc(14, hy - 1, 2.6, 0, 6.2832); ctx.fill();
+  }
   if (atk > .25 || winnerDance) { // shouting / cheering mouth
     ctx.fillStyle = "#7a2436"; ctx.beginPath(); ctx.ellipse(10, hy + 9, 5, 6, 0, 0, 6.2832); ctx.fill();
   } else {
@@ -1701,9 +1900,11 @@ function drawScoreBar() {
   ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 3; ctx.stroke();
   const redBoost = T < G.shareBoostUntil.red, blueBoost = T < G.shareBoostUntil.blue;
   text("RED" + (redBoost ? " 🚀x2" : ""), 300, 52, { size: 40, color: TEAM.red.light, glow: TEAM.red.glow, glowBlur: 12 });
-  text(String(G.wins.red), 452, 64, { size: 66, color: "#fff" });
+  const winPopAge = T - (G.lastWinAt || -9);
+  const winPop = winPopAge < 1 ? Math.sin(winPopAge * Math.PI) * 16 : 0; // score digits pop on a win
+  text(String(G.wins.red), 452, 64, { size: 66 + winPop, color: "#fff" });
   text("—", 540, 60, { size: 54, color: "#ffd75e" });
-  text(String(G.wins.blue), 628, 64, { size: 66, color: "#fff" });
+  text(String(G.wins.blue), 628, 64, { size: 66 + winPop, color: "#fff" });
   text("BLUE" + (blueBoost ? " 🚀x2" : ""), 782, 52, { size: 40, color: TEAM.blue.light, glow: TEAM.blue.glow, glowBlur: 12 });
   // progress bar
   const bx = 42, bw = W - 84, by = 142, bh = 50;
@@ -1736,7 +1937,7 @@ function drawScoreBar() {
   text("❤️ " + fmtNum(G.likeTotal), 146, 221, { size: 26, color: "#ff8fb3" });
   ctx.fillStyle = "rgba(23,18,50,.92)"; rr(836, 198, 196, 44, 22); ctx.fill();
   ctx.strokeStyle = "rgba(59,157,255,.5)"; ctx.lineWidth = 2; ctx.stroke();
-  text("👥 " + G.players.size, 934, 221, { size: 26, color: "#9fd8ff" });
+  text("👥 " + fmtNum(G.viewerCount > 0 ? G.viewerCount : G.players.size), 934, 221, { size: 26, color: "#9fd8ff" });
 }
 function drawInstructionBanner() {
   const str = "💬 Comment RED or BLUE to join!   🎁 Gift a ROSE to attack!   ❤️ Tap to push!";
@@ -1918,7 +2119,7 @@ function loop(ts) {
   update(raw, raw * G.timeScale);
   draw();
 }
-spawnBotInitial();
+if (CONFIG.botsOnStart) spawnBotInitial();
 prepareRound();
 addTicker("👑 CROWN CLASH — comment RED or BLUE to join!", "#ffd75e");
 addTicker("🎁 Gift a Rose to attack the enemy pit!", "#ff8fb3");
@@ -1927,7 +2128,7 @@ requestAnimationFrame(loop);
 
 /* small public API for console tinkering / automated checks */
 window.CrownClash = { CONFIG, handleChat, handleLike, handleGift, handleFollow, handleShare, runSim,
-  state: G, ensurePlayer, update };
+  state: G, ensurePlayer, update, setBotsEnabled, removeBotPlayers, setWsConnection, disconnectWS, dispatchSocketEvent, parseSocketRaw };
 </script>
 </body>
 </html>
