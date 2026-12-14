@@ -535,16 +535,51 @@ function sfx(kind, tier = 0) {
     else if (kind === "heart") { tone(660, .06, "sine", .05, 990); }
   } catch (e) { /* ignore */ }
 }
-let lastTTSName = "";
+let lastTTSName = "", robotVoice = null, robotVoiceTried = false;
+/* Pick the most "robot boy" voice the OS offers: an English male voice,
+   then drop the pitch for that flat, mechanical delivery. */
+function pickRobotBoyVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  let voices = [];
+  try { voices = speechSynthesis.getVoices() || []; } catch (e) { return null; }
+  if (!voices.length) return null;
+  const maleHints = ["male", "david", "daniel", "george", "guy", "christopher", "ryan", "eric", "arthur", "brian", "thomas", "james", "alex", "fred", "arthur", "noah", "liam"];
+  let best = null, bestScore = -1;
+  for (const v of voices) {
+    const nm = String(v.name || "").toLowerCase(), lg = String(v.lang || "").toLowerCase();
+    let score = 0;
+    if (lg.startsWith("en")) score += 4;
+    if (maleHints.some(h => nm.includes(h))) score += 12;
+    if (nm.includes("google uk english male")) score += 8;
+    if (nm.includes("microsoft guy") || nm.includes("microsoft david") || nm.includes("microsoft christopher")) score += 8;
+    if (v.localService) score += 1;
+    if (score > bestScore) { bestScore = score; best = v; }
+  }
+  robotVoice = best; robotVoiceTried = true;
+  return best;
+}
+if ("speechSynthesis" in window) {
+  pickRobotBoyVoice();
+  try { speechSynthesis.onvoiceschanged = () => pickRobotBoyVoice(); } catch (e) {}
+}
+function robotSpeak(text) {
+  if (!("speechSynthesis" in window)) return;
+  const v = robotVoice || pickRobotBoyVoice();
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = .94;   // slightly measured…
+    u.pitch = .62;  // …and flat/low = robot-boy delivery
+    u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch (e) { /* ignore */ }
+}
 function ttsThank(name, giftName) {
   if (!CONFIG.ttsOn || !("speechSynthesis" in window)) return;
   if (T - G.lastTTS < 3.5 && name === lastTTSName) return;
   G.lastTTS = T; lastTTSName = name;
-  try {
-    const u = new SpeechSynthesisUtterance("Thank you, " + name + ", for the " + giftName + "!");
-    u.rate = 1.05; u.pitch = 1.1; u.volume = 1;
-    speechSynthesis.speak(u);
-  } catch (e) { /* ignore */ }
+  sfx("beep"); // little robot intro blip before the shout-out
+  robotSpeak("Thank you, " + name + "! For the " + giftName + "!");
 }
 
 /* ---------------- crown push economy ---------------- */
@@ -1213,7 +1248,7 @@ function syncControlIcons() {
   chkBots.checked = G.botsOn; chkSound.checked = CONFIG.soundOn; chkTTS.checked = CONFIG.ttsOn;
 }
 function toggleSound() { CONFIG.soundOn = !CONFIG.soundOn; if (CONFIG.soundOn) unlockAudio(); syncControlIcons(); }
-function toggleTTS() { CONFIG.ttsOn = !CONFIG.ttsOn; syncControlIcons(); if (CONFIG.ttsOn) { try { speechSynthesis.speak(new SpeechSynthesisUtterance("Crown Clash shout-outs on")); } catch (e) {} } }
+function toggleTTS() { CONFIG.ttsOn = !CONFIG.ttsOn; syncControlIcons(); if (CONFIG.ttsOn) robotSpeak("Crown Clash shout-outs on!"); }
 btnSound.addEventListener("click", toggleSound);
 btnBots.addEventListener("click", () => { setBotsEnabled(!G.botsOn); syncControlIcons(); });
 btnPanel.addEventListener("click", () => panel.classList.toggle("hidden"));
@@ -1477,6 +1512,21 @@ function drawBackground() {
   for (let i = -4; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(540 + i * 60, 1040); ctx.lineTo(540 + i * 220, H); ctx.stroke(); }
   ctx.strokeStyle = "rgba(255,215,94,.5)"; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.moveTo(0, 1042); ctx.lineTo(W, 1042); ctx.stroke();
+  // pulsing team-coloured glows on the floor (stronger on the leading side)
+  for (const [gx, col, lead] of [[210, "255,71,87", G.crownPos > 8], [870, "59,157,255", G.crownPos < -8]]) {
+    const a = (lead ? .16 : .09) + Math.sin(T * 2 + gx) * .02;
+    const rg2 = ctx.createRadialGradient(gx, 1520, 40, gx, 1520, 420);
+    rg2.addColorStop(0, "rgba(" + col + "," + a + ")"); rg2.addColorStop(1, "rgba(" + col + ",0)");
+    ctx.fillStyle = rg2; ctx.fillRect(gx - 430, 1150, 860, 700);
+  }
+  // stadium stand backdrop behind the crowd
+  const sg = ctx.createLinearGradient(0, 332, 0, 576);
+  sg.addColorStop(0, "rgba(20,12,44,.92)"); sg.addColorStop(1, "rgba(8,6,24,.96)");
+  ctx.fillStyle = sg; ctx.fillRect(0, 332, W, 244);
+  ctx.strokeStyle = "rgba(255,215,94,.4)"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, 334); ctx.lineTo(W, 334); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,.09)"; ctx.lineWidth = 2;
+  for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(0, 332 + i * 49); ctx.lineTo(W, 332 + i * 49); ctx.stroke(); }
   // back crowd silhouettes
   for (const c of CROWD) {
     const bob = Math.sin(T * 2.4 + c.p) * 2.5;
@@ -1504,6 +1554,25 @@ function drawBackground() {
     ctx.fillStyle = i % 2 ? TEAM.blue.main : TEAM.red.main;
     ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x + 15, y); ctx.lineTo(x, y + 30); ctx.closePath(); ctx.fill();
   }
+  // hanging RED banner flanking the stand (right side is the leaderboard's home)
+  // + centre title plaque
+  for (const [bx, team] of [[64, TEAM.red]]) {
+    const wave = Math.sin(T * 2.6 + bx) * 6;
+    ctx.fillStyle = team.dark; rr(bx - 46, 330, 92, 196, 10); ctx.fill();
+    ctx.strokeStyle = team.light; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = team.main;
+    ctx.beginPath(); ctx.moveTo(bx - 46, 526); ctx.quadraticCurveTo(bx, 512 + wave, bx + 46, 526);
+    ctx.lineTo(bx + 46, 560); ctx.lineTo(bx, 542 + wave); ctx.lineTo(bx - 46, 560); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.translate(bx, 428); ctx.fillStyle = "#fff"; ctx.font = "900 34px " + FONT;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(team.name === "RED" ? "R" : "B", 0, -52);
+    ctx.font = "900 21px " + FONT; ctx.fillText(team.name, 0, -16); ctx.restore();
+  }
+  const pg = ctx.createLinearGradient(320, 340, 760, 340);
+  pg.addColorStop(0, "#8a5a00"); pg.addColorStop(.5, "#ffd75e"); pg.addColorStop(1, "#8a5a00");
+  ctx.fillStyle = "rgba(10,6,26,.88)"; rr(318, 338, 444, 62, 31); ctx.fill();
+  ctx.strokeStyle = pg; ctx.lineWidth = 4; ctx.stroke();
+  text("👑 CROWN CLASH 👑", 540, 371, { size: fitSize("👑 CROWN CLASH 👑", 410, 34), color: "#ffd75e", glow: "rgba(255,190,40,.55)", glowBlur: 12 });
 }
 function drawPit(team) {
   const x = pitX(team), y = 1072;
@@ -1516,17 +1585,45 @@ function drawPit(team) {
   ctx.beginPath(); ctx.ellipse(x, y, 84, 30, 0, 0, 6.2832); ctx.stroke();
   ctx.fillStyle = "rgba(0,0,0,.85)";
   ctx.beginPath(); ctx.ellipse(x, y, 62, 20, 0, 0, 6.2832); ctx.fill();
-  // flag
+  // flag (waving cloth with team letter)
   ctx.strokeStyle = "#d8d8e8"; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(x + (team === "red" ? -72 : 72), y - 6); ctx.lineTo(x + (team === "red" ? -72 : 72), y - 120); ctx.stroke();
-  ctx.fillStyle = TEAM[team].main;
   const fx = x + (team === "red" ? -72 : 72), fdir = team === "red" ? -1 : 1;
-  ctx.beginPath(); ctx.moveTo(fx, y - 120); ctx.lineTo(fx + fdir * 52 * (0.9 + Math.sin(T * 6 + x) * .08), y - 104); ctx.lineTo(fx, y - 88); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(fx, y - 6); ctx.lineTo(fx, y - 138); ctx.stroke();
+  ctx.fillStyle = "#ffd75e"; ctx.beginPath(); ctx.arc(fx, y - 142, 7, 0, 6.2832); ctx.fill();
+  const fw = Math.sin(T * 6 + x) * 7;
+  ctx.fillStyle = TEAM[team].main;
+  ctx.beginPath(); ctx.moveTo(fx, y - 138);
+  ctx.quadraticCurveTo(fx + fdir * 40, y - 132 + fw, fx + fdir * 76, y - 124 + fw);
+  ctx.quadraticCurveTo(fx + fdir * 40, y - 108 + fw * .5, fx, y - 104); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.font = "900 26px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(team === "red" ? "R" : "B", fx + fdir * 34, y - 120 + fw * .4);
+  // brazier with a flickering flame, just inside the pit
+  const bx2 = x + (team === "red" ? 108 : -108);
+  ctx.strokeStyle = "#3a2a4a"; ctx.lineWidth = 9; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(bx2, y + 26); ctx.lineTo(bx2, y - 34); ctx.stroke();
+  ctx.fillStyle = "#57406e";
+  ctx.beginPath(); ctx.moveTo(bx2 - 24, y - 34); ctx.lineTo(bx2 + 24, y - 34); ctx.lineTo(bx2 + 12, y - 16); ctx.lineTo(bx2 - 12, y - 16); ctx.closePath(); ctx.fill();
+  const fl = 1 + Math.sin(T * 13 + bx2) * .22 + Math.sin(T * 29 + bx2 * 2) * .1;
+  ctx.fillStyle = "rgba(255,120,30,.9)";
+  ctx.beginPath(); ctx.ellipse(bx2, y - 52 * fl, 15 * fl, 24 * fl, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = TEAM[team].main;
+  ctx.beginPath(); ctx.ellipse(bx2, y - 46 * fl, 9 * fl, 15 * fl, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#ffe98a";
+  ctx.beginPath(); ctx.ellipse(bx2, y - 40 * fl, 4.5 * fl, 8 * fl, 0, 0, 6.2832); ctx.fill();
+  const fg2 = ctx.createRadialGradient(bx2, y - 40, 6, bx2, y - 40, 110);
+  fg2.addColorStop(0, TEAM[team].glow); fg2.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = fg2; ctx.fillRect(bx2 - 110, y - 140, 220, 180);
   ctx.restore();
   text(TEAM[team].name + " PIT", clamp(x, 128, W - 128), y + 54, { size: 24, color: TEAM[team].light });
 }
 function drawPlatformAndTrack() {
   const y = 1080;
+  // stone steps under the platform
+  ctx.fillStyle = "#241536";
+  ctx.beginPath(); ctx.ellipse(540, y + 30, 540, 62, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#2e1c46";
+  ctx.beginPath(); ctx.ellipse(540, y + 20, 518, 58, 0, 0, 6.2832); ctx.fill();
   ctx.fillStyle = "rgba(0,0,0,.4)";
   ctx.beginPath(); ctx.ellipse(540, y + 16, 500, 58, 0, 0, 6.2832); ctx.fill();
   const g = ctx.createLinearGradient(60, y, 1020, y);
@@ -1535,6 +1632,12 @@ function drawPlatformAndTrack() {
   ctx.beginPath(); ctx.ellipse(540, y, 495, 56, 0, 0, 6.2832); ctx.fill();
   ctx.strokeStyle = "#ffd75e"; ctx.lineWidth = 5;
   ctx.beginPath(); ctx.ellipse(540, y, 495, 56, 0, 0, 6.2832); ctx.stroke();
+  // gold studs around the rim
+  ctx.fillStyle = "#ffd75e";
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(540 + Math.cos(a) * 495, y + Math.sin(a) * 56, 4.5, 0, 6.2832); ctx.fill();
+  }
   // direction chevrons toward each pit
   ctx.fillStyle = "rgba(255,255,255,.28)";
   for (const dir of [-1, 1]) {
@@ -1595,6 +1698,22 @@ function drawCrownShape(x, y, w, tilt, pulse) {
 }
 function drawCrown() {
   const x = crownScreenX(), baseY = 1015 + Math.sin(T * 2.2) * 7;
+  // rotating god-rays + dashed halo behind the crown
+  ctx.save(); ctx.translate(x, baseY - 8);
+  ctx.rotate(T * .07);
+  ctx.fillStyle = "rgba(255,215,94,.05)";
+  for (let i = 0; i < 12; i++) {
+    ctx.save(); ctx.rotate(i * Math.PI / 6);
+    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(0, -620); ctx.lineTo(30, 0); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,215,94,.5)"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.ellipse(x, baseY - 2, 208, 66, 0, 0, 6.2832); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,215,94,.3)"; ctx.lineWidth = 3; ctx.setLineDash([18, 14]); ctx.lineDashOffset = -T * 46;
+  ctx.beginPath(); ctx.ellipse(x, baseY - 2, 236, 78, 0, 0, 6.2832); ctx.stroke();
+  ctx.restore();
   // shadow on platform
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.beginPath(); ctx.ellipse(x, 1086, 128, 20, 0, 0, 6.2832); ctx.fill();
@@ -1647,10 +1766,19 @@ function drawFighterBody(p, fallAng) {
   ctx.beginPath(); ctx.moveTo(-8, -48); ctx.lineTo(-20 + run * 4, -30); ctx.stroke();
   ctx.fillStyle = p.skin;
   ctx.beginPath(); ctx.arc(-20 + run * 4, -28, 6, 0, 6.2832); ctx.fill();
-  // torso (team jersey)
+  // spear held in the back hand
+  const spx = -22 + run * 4;
+  ctx.strokeStyle = "#8a5a2a"; ctx.lineWidth = 4; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(spx - 5, -6); ctx.lineTo(spx + 5, -64); ctx.stroke();
+  ctx.fillStyle = "#cfd6e4";
+  ctx.beginPath(); ctx.moveTo(spx + 5, -80); ctx.lineTo(spx + 11, -62); ctx.lineTo(spx - 1, -62); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(20,10,30,.5)"; ctx.lineWidth = 1.6; ctx.stroke();
+  // torso (team jersey with shading + outline)
   ctx.fillStyle = team.main;
   rr(-21, -64, 42, 46, 12); ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.fillStyle = "rgba(0,0,0,.16)"; rr(-21, -64, 9, 46, 5); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.20)"; rr(8, -64, 11, 46, 5); ctx.fill();
+  ctx.strokeStyle = "rgba(16,6,28,.5)"; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = "rgba(255,255,255,.9)";
   rr(-21, -64, 42, 10, 5); ctx.fill();
   ctx.fillStyle = "#ffd75e"; rr(-21, -28, 42, 8, 3); ctx.fill(); // belt
@@ -1678,6 +1806,13 @@ function drawFighterBody(p, fallAng) {
   } else if (p.hairStyle === 1) { // bun
     ctx.beginPath(); ctx.arc(-4, hy - 24, 8, 0, 6.2832); ctx.fill();
   }
+  // team headband with fluttering tails
+  ctx.strokeStyle = team.main; ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(0, hy, 21.5, Math.PI * 1.18, Math.PI * 1.82); ctx.stroke();
+  ctx.fillStyle = team.dark;
+  const tailW = Math.sin(T * 9 + p.phase * 7) * 5;
+  ctx.beginPath(); ctx.moveTo(-19, hy - 12); ctx.lineTo(-40 + tailW, hy - 2); ctx.lineTo(-19, hy + 3); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-19, hy - 4); ctx.lineTo(-34 - tailW, hy + 8); ctx.lineTo(-18, hy + 12); ctx.closePath(); ctx.fill();
   // face (with occasional blinks)
   ctx.fillStyle = "#20142a";
   if (((T + p.phase) % 3.7) < .12) {
@@ -1688,6 +1823,9 @@ function drawFighterBody(p, fallAng) {
   }
   if (atk > .25 || winnerDance) { // shouting / cheering mouth
     ctx.fillStyle = "#7a2436"; ctx.beginPath(); ctx.ellipse(10, hy + 9, 5, 6, 0, 0, 6.2832); ctx.fill();
+  } else if ((p.team === "red" && G.crownPos > 25) || (p.team === "blue" && G.crownPos < -25)) {
+    ctx.strokeStyle = "#20142a"; ctx.lineWidth = 2.4; // big grin while winning
+    ctx.beginPath(); ctx.arc(9, hy + 3, 7.5, .1 * Math.PI, .85 * Math.PI); ctx.stroke();
   } else {
     ctx.strokeStyle = "#20142a"; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.arc(9, hy + 5, 6, .15 * Math.PI, .8 * Math.PI); ctx.stroke();

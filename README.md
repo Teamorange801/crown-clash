@@ -171,6 +171,36 @@ directly (envelopes, `streaking` gift flag, live viewer counts — all tested en
    (For OBS, point the browser source at the PC-hosted page, e.g.
    `http://localhost:8000/index.html?clean=1`, so the page can reach tiklive on loopback.)
 
+#### 🖥️ Going live from this PC (OBS on Linux pictured; same on Windows/Mac)
+
+Everything except your TikTok login + the final **Go Live** button can be pre-started.
+From the repo folder these two commands bring the whole stack up (game page + connector):
+
+```bash
+python3 -m http.server 8000 &                     # Crown Clash page
+npx tiklive --allow-origin http://localhost:8000 & # TikTok event connector
+```
+
+Then in **OBS Studio** (install: `flatpak install --user -y flathub com.obsproject.Studio`
+on Linux, or obsproject.com on Windows/Mac):
+
+1. **Settings → Video:** set Base (Canvas) Resolution and Output Resolution to
+   **1080 × 1920**.
+2. **Sources → + → Browser Source:** URL `http://localhost:8000/index.html?clean=1`,
+   Width `1080`, Height `1920`. (This is the exact same frame as §2 — `?clean=1` hides
+   the panel/buttons so viewers only see the game.)
+3. In the game panel: **🤖 bots off** if you like, enter your @username in the sync
+   section → **tiklive server** preset → **🔌 Connect**; wait for `● LIVE SYNC` and test
+   with `demo` first (see step 4 above).
+4. **Settings → Stream:** choose your TikTok ingestion. TikTok's own route is the
+   **TikTok LIVE Studio** app (Windows/Mac): add this same page there as a Browser Source
+   and stream from inside LIVE Studio. In OBS, use **Custom…** with the RTMP server +
+   stream key your TikTok LIVE account provides for third-party encoders (menu wording
+   varies by account/region), or send OBS's **Virtual Camera** into LIVE Studio.
+   Nobody can press this last step for you — it needs *your* TikTok login.
+5. Press **Go Live** in TikTok/OBS. Chat "RED"/"BLUE", tap likes, and send a test Rose
+   from a second account/phone to watch the crown shove.
+
 ### Other connector setups
 
 - **Socket.IO bridges** (e.g. a server forwarding
@@ -259,8 +289,11 @@ fanfare) — no audio files to host. Toggle with the 🔊 button or `M`; start m
 `?muted=1`. Note browsers require a first click/keypress before audio contexts can start —
 clicking anywhere in the source once (or the panel buttons) unlocks it.
 
-TTS shout-outs ("Thank you, Mia, for the Rose!") are **off by default**; enable with the
-panel checkbox, key `T`, or `?tts=1`.
+TTS shout-outs are **off by default**; enable with the panel checkbox, key `T`, or `?tts=1`.
+The voice is a **robot boy**: the game picks an English *male* voice from your system's
+speech voices (e.g. Google UK English Male / Microsoft Guy / David where available) and
+delivers "Thank you, Mia! For the Rose!" at reduced pitch with a little intro blip —
+no extra downloads needed. (Exact timbre depends on the voices your OS/browser ships.)
 
 ## 6. Troubleshooting
 
