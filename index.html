@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0620">
-<meta name="description" content="Crown Clash — a TikTok LIVE interactive game overlay. Comment RED or BLUE, gift roses to attack, push the crown into the enemy pit!">
+<meta name="description" content="Crown Clash — a YouTube LIVE interactive game overlay. Comment RED or BLUE, send Super Chats to attack, push the crown into the enemy pit!">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>CROWN CLASH — TikTok LIVE Game</title>
+<title>CROWN CLASH — YouTube LIVE Game</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -149,7 +149,19 @@
       <button id="btnCollapse" type="button" title="Collapse panel">–</button>
     </div>
     <div id="panelBody">
-      <div class="plabel">🔌 TikTok LIVE sync — go live for real</div>
+      <div class="plabel">▶️ YouTube LIVE sync — primary, direct, no server</div>
+      <input id="ytKeyInput" class="txt" type="password" autocomplete="off" spellcheck="false"
+             placeholder="YouTube Data API key (free — see README)">
+      <input id="ytIdInput" class="txt" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Live video ID or watch URL">
+      <div class="grid two">
+        <button type="button" class="gbtn g-rose" id="btnYtConnect">▶️ Connect YouTube</button>
+        <button type="button" class="gbtn g-follow" id="btnYtStop">⏹ Stop</button>
+      </div>
+      <p class="hint" id="ytStatus">Polls your YouTube live chat: RED/BLUE comments join teams,
+        Super Chats attack (bigger $ = bigger tier), memberships attack too.
+        API key stays in this browser only.</p>
+      <div class="plabel">🔌 TikTok LIVE sync (optional — original mode)</div>
       <input id="wsUrlInput" class="txt" type="text" inputmode="url" autocomplete="off" spellcheck="false"
              placeholder="ws://127.0.0.1:8080/ws?username=yourname">
       <input id="ttUserInput" class="txt" type="text" autocomplete="off" spellcheck="false"
@@ -166,18 +178,18 @@
         TikTok username there, then Connect above. Saved automatically. See README §3.</p>
       <div class="plabel">🎁 Gifts — test every tier</div>
       <div class="grid">
-        <button type="button" class="gbtn g-rose"   data-sim="rose">🌹 Send Rose<small>1 coin · key 1</small></button>
-        <button type="button" class="gbtn g-light"  data-sim="lightning">⚡ Lightning<small>25 coins · key 2</small></button>
-        <button type="button" class="gbtn g-rocket" data-sim="rocket">🚀 Rockets<small>75 coins · key 3</small></button>
-        <button type="button" class="gbtn g-dragon" data-sim="dragon">🐉 Dragon<small>299 coins · key 4</small></button>
-        <button type="button" class="gbtn g-meteor" data-sim="meteor">☄️ Meteor<small>750 coins · key 5</small></button>
-        <button type="button" class="gbtn g-nuke"   data-sim="galaxy">👑 Galaxy<small>1000 coins · key 6</small></button>
+        <button type="button" class="gbtn g-rose"   data-sim="rose">💬 Super Chat $1<small>25 coins · key 1</small></button>
+        <button type="button" class="gbtn g-light"  data-sim="lightning">⭐ Super Sticker $2<small>50 coins · key 2</small></button>
+        <button type="button" class="gbtn g-rocket" data-sim="rocket">❤️ Super Thanks $5<small>125 coins · key 3</small></button>
+        <button type="button" class="gbtn g-dragon" data-sim="dragon">💎 Mega Chat $10<small>250 coins · key 4</small></button>
+        <button type="button" class="gbtn g-meteor" data-sim="meteor">🔥 Super Chat $25<small>625 coins · key 5</small></button>
+        <button type="button" class="gbtn g-nuke"   data-sim="galaxy">👑 Legend Drop $50<small>1250 coins · key 6</small></button>
       </div>
       <div class="plabel">❤️ Free actions</div>
       <div class="grid">
         <button type="button" class="gbtn g-heart"  data-sim="likes5">❤️ 5 Likes<small>tap to push</small></button>
         <button type="button" class="gbtn g-heart"  data-sim="likes100">❤️ 100 Likes<small>milestone · key L</small></button>
-        <button type="button" class="gbtn g-follow" data-sim="follower">👋 New Follower<small>key F</small></button>
+        <button type="button" class="gbtn g-follow" data-sim="follower">👋 New Member<small>member/sub · key F</small></button>
         <button type="button" class="gbtn g-blue"   data-sim="blue">💬 Comment BLUE<small>key B</small></button>
         <button type="button" class="gbtn g-red"    data-sim="red">💬 Comment RED<small>key N</small></button>
         <button type="button" class="gbtn g-share"  data-sim="share">↗️ Share<small>boost x2 · key S</small></button>
@@ -197,7 +209,7 @@
 <script>
 "use strict";
 /* =====================================================================
-   CROWN CLASH — TikTok LIVE overlay (1080 × 1920)
+   CROWN CLASH — YouTube LIVE overlay (1080 × 1920); TikTok sync optional
    EDIT THE CONFIG BELOW — this is the ONLY place you need to change to
    reconnect a websocket, move gift tiers, change round length, etc.
    ===================================================================== */
@@ -213,6 +225,13 @@ const CONFIG = {
   // {action:"subscribe", username} message, or ?username= in the URL).
   // The in-game panel's Connect form also sets these and remembers them.
   tiktokUsername: "",
+
+  // YouTube LIVE sync (direct polling of the YouTube Data API — no server needed).
+  // Get a free key: Google Cloud Console → APIs & Services → Library →
+  // "YouTube Data API v3" → Enable → Credentials → Create API key.
+  // The panel's YouTube form also sets these and remembers them (locally only).
+  youtubeApiKey: "",
+  youtubeVideoId: "",
 
   roundSeconds: 75,          // battle length (60–90 recommended)
   countdownSeconds: 3,
@@ -249,6 +268,10 @@ try {
   if (!CONFIG.tiktokUsername && localStorage.getItem("cc_ttUser")) CONFIG.tiktokUsername = localStorage.getItem("cc_ttUser").replace(/^@/, "");
   const savedMode = localStorage.getItem("cc_wsMode");
   if (savedMode && !_qs.has("ws")) CONFIG.wsMode = savedMode;
+  if (_qs.get("ytkey")) CONFIG.youtubeApiKey = _qs.get("ytkey");
+  else if (localStorage.getItem("cc_ytKey")) CONFIG.youtubeApiKey = localStorage.getItem("cc_ytKey");
+  if (_qs.get("ytid")) CONFIG.youtubeVideoId = _qs.get("ytid");
+  else if (localStorage.getItem("cc_ytId")) CONFIG.youtubeVideoId = localStorage.getItem("cc_ytId");
 } catch (e) { /* private mode etc. — CONFIG values still work */ }
 
 /* ---------------- constants & helpers ---------------- */
@@ -332,6 +355,7 @@ const G = {
   lastCount: 99, windPhase: rand(0, 9),
   lastFollowSay: -9, lastTTS: -9,
   viewerCount: 0,          // real viewer count from connector (roomUser/viewers/status), 0 = use fighter count
+  platform: "youtube",     // "youtube" (default) | "tiktok" — banner copy + gift tier names
   seenMsgIds: new Set(),   // dedupe replayed connector events across reconnects
 };
 const SKINS = ["#ffd9b3", "#f1c27d", "#e0ac69", "#c68642", "#8d5524", "#ffe3c8"];
@@ -626,6 +650,14 @@ function tierFor(coins) {
   for (let i = 0; i < TIERS.length; i++) if (coins >= TIERS[i].min) idx = i;
   return idx;
 }
+/* YouTube-flavoured names for the same power tiers (Super Chat $1 ≈ 25 coins …) */
+const YT_TIER_NAMES = [["SUPER CHAT", "💬"], ["SUPER CHAT", "💬"], ["SUPER STICKER", "⭐"],
+  ["SUPER THANKS", "❤️"], ["MEGA SUPER CHAT", "💎"], ["LEGEND DROP", "👑"]];
+function tierDisplay(idx) {
+  if (G.platform === "youtube") return { name: YT_TIER_NAMES[idx][0], emoji: YT_TIER_NAMES[idx][1] };
+  const t = TIERS[idx];
+  return { name: t.name, emoji: t.emoji };
+}
 function scaledPow(tierIdx, coins) {
   const t = TIERS[tierIdx];
   return t.pow * (0.8 + 0.2 * Math.min(2, coins / t.min));
@@ -637,7 +669,7 @@ function enemyTarget(team) {
 }
 
 function triggerGiftFX(tierIdx, p, o) {
-  const tier = TIERS[tierIdx], enemy = other(p.team);
+  const tier = Object.assign({}, TIERS[tierIdx], tierDisplay(tierIdx)), enemy = other(p.team);
   const cx = crownScreenX();
   p.attackUntil = T + .8; p.energy = 1; p.spotlightUntil = T + 6;
   creditPlayer(p, o.powBase || 0, o.coinsCredit || 0);
@@ -725,7 +757,7 @@ function checkCombo(p, giftName) {
 
 /* ---------------- canonical event handlers ---------------- */
 function markReal(source) {
-  if (source !== "ws") return;
+  if (source !== "ws" && source !== "youtube") return;
   if (!G.hasReal) { G.hasReal = true; addTicker("👑 Real viewers connected — demo bots fading out", "#ffd75e"); }
   G.realAnnounced = true;
 }
@@ -1040,6 +1072,7 @@ function connectWS() {
   }
   myWs.onopen = () => {
     if (ws !== myWs) return;
+    if (!ytRunning) G.platform = "tiktok"; // explicit TikTok bridge connection switches branding
     wsRetry = 0;
     setWsStatus("● LIVE SYNC", true);
     addTicker("🔌 Connected to TikTok LIVE events!", "#7CFC9B");
@@ -1080,6 +1113,134 @@ function setWsConnection(url, mode, username) {
   wsRetry = 0;
   addTicker(CONFIG.wsUrl ? "🔌 Connecting to TikTok LIVE…" : "🔌 Disconnected — demo mode", "#7CFC9B");
   connectWS();
+}
+
+/* ---------------- YouTube LIVE sync (Data API polling, no server) ----------------
+   Polls liveChat/messages directly from the browser source: comments join teams,
+   Super Chats become gift attacks (USD × 100 ≈ coins), memberships spawn soldiers.
+   Needs a free YouTube Data API v3 key (Google Cloud Console) + the live video ID. */
+let ytRunning = false, ytTimer = null, ytChatId = "", ytPageToken = "", ytSeen = new Set();
+function parseYtVideoId(s) {
+  s = String(s || "").trim();
+  if (!s) return null;
+  const m = s.match(/(?:v=|youtu\.be\/|\/live\/|\/shorts\/)([\w-]{11})/);
+  if (m) return m[1];
+  return /^[\w-]{11}$/.test(s) ? s : null;
+}
+function setYtStatus(str) {
+  const el = document.getElementById("ytStatus");
+  if (el) el.textContent = str;
+}
+function ytHandleItem(item) {
+  if (!item || !item.snippet) return;
+  if (item.id) {
+    if (ytSeen.has(item.id)) return;
+    ytSeen.add(item.id);
+    if (ytSeen.size > 800) ytSeen.delete(ytSeen.values().next().value);
+  }
+  const sn = item.snippet, au = item.authorDetails || {};
+  const user = { name: au.displayName || "Someone", displayName: au.displayName };
+  switch (sn.type) {
+    case "textMessageEvent": {
+      const txt = (sn.textMessageDetails && sn.textMessageDetails.messageText) || "";
+      if (txt) handleChat(user, txt, "youtube");
+      break;
+    }
+    case "superChatEvent":
+    case "fanFundingEvent": {
+      const d = sn.superChatDetails || sn.fanFundingEventDetails || {};
+      const usd = Number(d.amountMicros || 0) / 1e6;
+      // $1 ≈ 25 coins, $2 ≈ 50, $4 ≈ 100, $20 ≈ 500, $40+ ≈ NUKE — matches YouTube's own price steps
+      const coins = Math.max(1, Math.round(usd * 25));
+      handleGift({ name: user.name, displayName: user.displayName,
+        giftName: "Super Chat " + (d.currency || "$") + usd.toFixed(2),
+        diamondCount: coins, repeatCount: 1, repeatEnd: true }, "youtube");
+      break;
+    }
+    case "newSponsorEvent": // channel membership = a proper gift attack (50-coin tier)
+      handleGift({ name: user.name, displayName: user.displayName,
+        giftName: "Channel Membership 💎", diamondCount: 50, repeatCount: 1, repeatEnd: true }, "youtube");
+      break;
+    case "memberMilestoneChatEvent": {
+      const txt = sn.memberMilestoneChatDetails && sn.memberMilestoneChatDetails.userComment;
+      if (txt) handleChat(user, txt, "youtube"); else handleFollow(user, "youtube");
+      break;
+    }
+    default: break; // ignore other kinds (renames, bans, etc.)
+  }
+}
+async function ytFetchJson(url) {
+  const res = await fetch(url);
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error((data && data.error && data.error.message) || ("HTTP " + res.status));
+  return data;
+}
+async function ytPollLoop() {
+  if (!ytRunning) return;
+  let delay = 5000;
+  try {
+    const key = CONFIG.youtubeApiKey, vid = CONFIG.youtubeVideoId;
+    const base = "https://www.googleapis.com/youtube/v3/";
+    if (!ytChatId) {
+      const data = await ytFetchJson(base + "videos?part=liveStreamingDetails&id=" + vid + "&key=" + key);
+      const item = data.items && data.items[0];
+      ytChatId = (item && item.liveStreamingDetails && item.liveStreamingDetails.activeLiveChatId) || "";
+      if (!ytChatId) {
+        setYtStatus("Not live yet — retrying every 15s… (check the video ID and that you are LIVE)");
+        delay = 15000;
+      } else {
+        G.platform = "youtube";
+        markReal("youtube");
+        setWsStatus("● YOUTUBE LIVE", true);
+        setYtStatus("Connected! Polling live chat — RED/BLUE comments join, Super Chats attack.");
+        addTicker("▶️ Connected to YouTube LIVE chat!", "#ff8f9b");
+      }
+    }
+    if (ytChatId) {
+      let url = base + "liveChat/messages?liveChatId=" + ytChatId + "&key=" + key;
+      if (ytPageToken) url += "&pageToken=" + encodeURIComponent(ytPageToken);
+      const data = await ytFetchJson(url);
+      ytPageToken = data.nextPageToken || "";
+      for (const it of (data.items || [])) ytHandleItem(it);
+      delay = clamp(Number(data.pollingIntervalMillis) || 5000, 2000, 30000);
+    }
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    if (/api key not valid|apiKeyInvalid|invalid.*api key/i.test(m)) {
+      ytRunning = false;
+      setYtStatus("YouTube error: " + m + " — check your API key. Stopped.");
+      setWsStatus("YT ERROR", false);
+      return;
+    }
+    setYtStatus("YouTube error: " + m + " (retrying in 10s)");
+    setWsStatus("YT ERROR — RETRY", false);
+    delay = 10000;
+  }
+  if (ytRunning) ytTimer = setTimeout(ytPollLoop, delay);
+}
+function startYouTube() {
+  unlockAudio();
+  const keyEl = document.getElementById("ytKeyInput"), idEl = document.getElementById("ytIdInput");
+  const key = String((keyEl && keyEl.value) || CONFIG.youtubeApiKey || "").trim();
+  const vid = parseYtVideoId((idEl && idEl.value) || CONFIG.youtubeVideoId);
+  if (!key) { setYtStatus("Paste a YouTube Data API key first (free — steps in README §3)."); return; }
+  if (!vid) { setYtStatus("Paste your live video ID or watch URL first."); return; }
+  CONFIG.youtubeApiKey = key; CONFIG.youtubeVideoId = vid;
+  if (idEl) idEl.value = vid;
+  try { localStorage.setItem("cc_ytKey", key); localStorage.setItem("cc_ytId", vid); } catch (e) {}
+  ytRunning = true; ytChatId = ""; ytPageToken = ""; ytSeen.clear(); G.platform = "youtube";
+  setWsStatus("YT CONNECTING…", false);
+  setYtStatus("Connecting to YouTube LIVE…");
+  ytPollLoop();
+}
+function stopYouTube() {
+  ytRunning = false;
+  if (ytTimer) { clearTimeout(ytTimer); ytTimer = null; }
+  ytChatId = ""; ytPageToken = "";
+  G.platform = "youtube"; // YouTube is the default home platform now
+  setYtStatus("Stopped.");
+  setWsStatus(CONFIG.wsUrl ? "WS OFFLINE — RETRY" : "DEMO MODE", false);
 }
 
 /* ---------------- demo bots ---------------- */
@@ -1203,12 +1364,12 @@ function simFollower() {
 }
 function runSim(action) {
   switch (action) {
-    case "rose":     simGift(1, "Rose 🌹"); break;
-    case "lightning":simGift(25, "TikTok ⚡"); break;
-    case "rocket":   simGift(75, "Rocket 🚀"); break;
-    case "dragon":   simGift(299, "Dragon 🐉"); break;
-    case "meteor":   simGift(750, "Meteor ☄️"); break;
-    case "galaxy":   simGift(1000, "Galaxy 👑"); break;
+    case "rose":     simGift(25, "Super Chat 💬 $1.00"); break;
+    case "lightning":simGift(50, "Super Sticker ⭐ $2.00"); break;
+    case "rocket":   simGift(125, "Super Thanks ❤️ $5.00"); break;
+    case "dragon":   simGift(250, "Mega Super Chat 💎 $10.00"); break;
+    case "meteor":   simGift(625, "Super Chat 🔥 $25.00"); break;
+    case "galaxy":   simGift(1250, "Legend Drop 👑 $50.00"); break;
     case "likes5":   unlockAudio(); handleLike({ name: "Someone" }, 5, "simulate"); break;
     case "likes100": unlockAudio(); handleLike({ name: "Someone" }, 100, "simulate"); break;
     case "follower": simFollower(); break;
@@ -1288,6 +1449,14 @@ document.getElementById("btnPresetSocketio").addEventListener("click", () => {
   panelConnect("socketio");
 });
 for (const inp of [wsUrlInput, ttUserInput]) inp.addEventListener("keydown", e => { if (e.key === "Enter") panelConnect("auto"); });
+
+/* YouTube LIVE sync controls (panel) */
+const ytKeyInput = document.getElementById("ytKeyInput"), ytIdInput = document.getElementById("ytIdInput");
+ytKeyInput.value = CONFIG.youtubeApiKey || "";
+ytIdInput.value = CONFIG.youtubeVideoId || "";
+document.getElementById("btnYtConnect").addEventListener("click", startYouTube);
+document.getElementById("btnYtStop").addEventListener("click", stopYouTube);
+for (const inp of [ytKeyInput, ytIdInput]) inp.addEventListener("keydown", e => { if (e.key === "Enter") startYouTube(); });
 
 /* offline/install support when served over HTTPS (e.g. GitHub Pages) or localhost */
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
@@ -2078,7 +2247,9 @@ function drawScoreBar() {
   text("👥 " + fmtNum(G.viewerCount > 0 ? G.viewerCount : G.players.size), 934, 221, { size: 26, color: "#9fd8ff" });
 }
 function drawInstructionBanner() {
-  const str = "💬 Comment RED or BLUE to join!   🎁 Gift a ROSE to attack!   ❤️ Tap to push!";
+  const str = G.platform === "youtube"
+    ? "💬 Comment RED or BLUE to join!   💸 Send a Super Chat to attack!   👍 Like to push!"
+    : "💬 Comment RED or BLUE to join!   🎁 Gift a ROSE to attack!   ❤️ Tap to push!";
   const size = fitSize(str, 1000, 31);
   const g = ctx.createLinearGradient(0, 248, 0, 306);
   g.addColorStop(0, "#ffe98a"); g.addColorStop(1, "#ffb52e");
@@ -2105,7 +2276,7 @@ function drawLeaderboard() {
   text("👑 TOP GIFTERS", x + w / 2, y + 38, { size: 31, color: "#ffd75e", glow: "rgba(255,190,40,.6)", glowBlur: 10 });
   const leaders = sessionLeaders();
   if (!leaders.length) {
-    text("Gift a 🌹 to lead!", x + w / 2, y + 150, { size: 27, color: "#fff" });
+    text(G.platform === "youtube" ? "Send a Super Chat to lead!" : "Gift a 🌹 to lead!", x + w / 2, y + 150, { size: 27, color: "#fff" });
     text("Leaderboard lives all session", x + w / 2, y + 196, { size: 20, color: "rgba(255,255,255,.65)", stroke: false });
     return;
   }
@@ -2147,7 +2318,7 @@ function drawThankBanner() {
   if (!b || T > b.until) return;
   const age = T - b.start;
   const alpha = age > 2.5 ? clamp((3 - age) / .5, 0, 1) : 1;
-  const team = TEAM[b.team], tier = TIERS[b.tierIdx];
+  const team = TEAM[b.team], tier = tierDisplay(b.tierIdx);
   const x = 130, y = 676, w = 820, h = 178;
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.translate(540, y + h / 2); ctx.scale(popScale(b.start), popScale(b.start)); ctx.translate(-540, -(y + h / 2));
@@ -2260,13 +2431,14 @@ function loop(ts) {
 if (CONFIG.botsOnStart) spawnBotInitial();
 prepareRound();
 addTicker("👑 CROWN CLASH — comment RED or BLUE to join!", "#ffd75e");
-addTicker("🎁 Gift a Rose to attack the enemy pit!", "#ff8fb3");
+addTicker("💸 Send a Super Chat to attack the enemy pit!", "#ff8fb3");
 connectWS();
 requestAnimationFrame(loop);
 
 /* small public API for console tinkering / automated checks */
 window.CrownClash = { CONFIG, handleChat, handleLike, handleGift, handleFollow, handleShare, runSim,
-  state: G, ensurePlayer, update, setBotsEnabled, removeBotPlayers, setWsConnection, disconnectWS, dispatchSocketEvent, parseSocketRaw };
+  state: G, ensurePlayer, update, setBotsEnabled, removeBotPlayers, setWsConnection, disconnectWS, dispatchSocketEvent, parseSocketRaw,
+  startYouTube, stopYouTube, parseYtVideoId, ytHandleItem, tierDisplay };
 </script>
 </body>
 </html>

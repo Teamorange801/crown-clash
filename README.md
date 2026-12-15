@@ -1,11 +1,12 @@
-# 👑 CROWN CLASH — TikTok LIVE Interactive Game Overlay
+# 👑 CROWN CLASH — YouTube LIVE Interactive Game Overlay
 
-A vertical **1080 × 1920 (9:16)** HTML5/Canvas overlay for TikTok LIVE Studio / OBS.
-Two teams (RED vs BLUE) push a giant golden crown into the enemy pit. Free viewers play by
-commenting, liking, following and sharing — but **gifts** (any gift worth 1+ coin, scaled by
-coin value) cause the huge moments: petal attacks, lightning storms, rocket barrages, a dragon
-cannon in slow-motion, meteor showers, and a full-screen **NUKE** that crowns the gifter
-KING/QUEEN of the stream.
+A vertical **1080 × 1920 (9:16)** HTML5/Canvas overlay for **YouTube Live via OBS**
+(TikTok LIVE sync still works as an optional mode — see §3). Two teams (RED vs BLUE) push
+a giant golden crown into the enemy pit. Viewers play free by commenting **RED**/**BLUE**
+and liking — but **Super Chats** (scaled by dollar value), **Super Stickers**, **Super
+Thanks** and **channel memberships** cause the huge moments: lightning storms, rocket
+barrages, a dragon cannon in slow-motion, meteor showers, and a full-screen **LEGEND DROP**
+that crowns the gifter KING/QUEEN of the stream.
 
 - Single file: `index.html` — no build step, no accounts, no API keys, no external assets
   (all art is drawn on canvas, all sound is synthesized with WebAudio).
@@ -116,19 +117,56 @@ panel (bottom-left) or your keyboard:
 
 ---
 
-## 3. Connect real TikTok LIVE events
+## 3. Connect real LIVE events — YouTube (primary) + TikTok (optional)
 
-The game listens to a websocket that emits TikTok LIVE events (chat / like / gift / follow /
-share / member / subscribe / viewer counts). The easiest way to connect is the
-**🔌 TikTok LIVE sync** section at the top of the in-game panel (no file edits — it remembers
-your settings in the browser). You can also set everything in the `CONFIG` object at the top
-of the script in `index.html`:
+### ▶️ YouTube Live — go live in OBS, then sync the game (no server needed)
+
+**A. Send OBS to YouTube (one of these):**
+
+- **Easiest — built-in YouTube service:** OBS → **Settings → Stream → Service: YouTube**,
+  then click **Connect account** and sign in with your Google/YouTube account in the
+  browser window OBS opens. OBS fills in your stream key for you — nothing to copy.
+- **Or Custom:** YouTube Studio (`studio.youtube.com` → **Go Live**) → **Stream** tab →
+  copy the **Stream Key**; in OBS use **Service: Custom…**, Server
+  `rtmp://live.rtmp.youtube.com/live2`, Stream Key = that key. (YouTube keys are
+  long-lived — you can reset them in Studio, unlike TikTok's per-stream keys.)
+- Set **Settings → Video** Base + Output to **1080 × 1920**, add the game as a
+  **Browser Source** (`http://localhost:8000/index.html?clean=1`, 1080×1920), then
+  **Start Streaming** and set your title/category in YouTube Studio.
+
+**B. Sync Crown Clash to your YouTube chat (free API key, ~2 minutes, once):**
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) → create/select a project
+2. **APIs & Services → Library → “YouTube Data API v3” → Enable**
+3. **APIs & Services → Credentials → Create credentials → API key** (restrict it to
+   YouTube Data API v3 under *API restrictions* if you like)
+4. In the game panel (🎮): paste the key into **YouTube Data API key**, paste your live
+   stream's **video ID** (from your `youtube.com/watch?v=…` live URL) into **Live video ID**,
+   then **▶️ Connect YouTube** — the pill turns `● YOUTUBE LIVE` once you're broadcasting
+   (while offline it retries automatically until the stream goes live).
+
+The game then polls your live chat directly:
+**RED/BLUE comments join teams**, **Super Chats attack** ($1 ≈ 25 coins → $50+ Legend Drop;
+bigger $ = bigger tier), **memberships** fire a gift attack and spawn a soldier. The key is
+stored only in this browser (`localStorage`) — but note the free daily quota (~10k units)
+covers roughly 1–2 hours of polling per day at the API's suggested interval; request a quota
+increase in Cloud Console if you stream longer daily. Super Chat/Stickers/Thanks also need
+your channel to be eligible for monetisation features per YouTube's rules.
+
+### 🔌 TikTok LIVE sync (optional original mode)
+
+The game can also listen to a websocket that emits TikTok LIVE events (chat / like / gift /
+follow / share / member / subscribe / viewer counts) via the **🔌 TikTok LIVE sync** section
+in the panel (it remembers your settings in the browser), or via the `CONFIG` object at the
+top of the script in `index.html`:
 
 ```js
 const CONFIG = {
   wsUrl: "ws://localhost:8080",   // ← your connector/bridge websocket URL ("" = demo only)
   wsMode: "auto",                 // "auto" | "plain" | "socketio"
   tiktokUsername: "",             // your @handle, for tiklive-style subscribe messages
+  youtubeApiKey: "",              // free YouTube Data API v3 key (panel stores it locally)
+  youtubeVideoId: "",             // your live video ID / watch URL
   roundSeconds: 75,               // battle length (60–90)
   soundOn: true,                  // synthesized SFX on/off
   ttsOn: false,                   // "Thank you, Mia!" speech — off by default
@@ -142,7 +180,7 @@ const CONFIG = {
 
 **URL overrides** (no file edits needed): `?ws=wss://…&tt=yourname&clean=1&muted=1&tts=1&bots=0&round=60`
 
-### ▶ Go live — recommended: tiklive (no code, same PC as OBS)
+### Go live on TikTok — recommended: tiklive (no code, same PC as OBS)
 
 [tiklive](https://github.com/talkaboutdesign/tiklive) is a free local connector server
 (desktop app for macOS/Windows, or `npx tiklive` with Node 22+). It watches your TikTok
@@ -249,12 +287,16 @@ same user gifting 3× within 10 seconds triggers **COMBO x3 🔥**.
 
 | Coins | Effect |
 |-------|--------|
-| 1–9 🌹 | **ROSE ATTACK** — petal burst from the gifter, lightning bolt on the enemy side, crown shove |
+Tier names shown on stream are platform-aware (YouTube: Super Chat → Super Sticker → Super Thanks → Mega Super Chat → Legend Drop; TikTok: Rose Attack → … → NUKE). Effects by coin tier ($1 Super Chat ≈ 25 coins on YouTube):
+
+| Coins | Effect |
+|-------|--------|
+| 1–9 🌹 | **ROSE ATTACK** — burst from the gifter, lightning bolt on the enemy side, crown shove |
 | 10–49 ⚡ | **LIGHTNING STORM** — 5 strikes, screen shake, enemies knocked back |
 | 50–99 🚀 | **ROCKET BARRAGE** — rockets rain on the enemy pit |
 | 100–499 🐉 | **DRAGON CANNON** — dragon breath blast, 0.5s slow-motion, steals enemy progress |
 | 500–999 ☄️ | **METEOR SHOWER** — meteors + steals 15% of enemy progress |
-| 1000+ 💥👑 | **NUKE** — full-screen explosion, confetti cannons, gifter crowned KING/QUEEN (giant avatar 15s, gold name in the sky 10s), massive shove |
+| 1000+ 💥👑 | **NUKE / LEGEND DROP** — full-screen explosion, confetti cannons, gifter crowned KING/QUEEN (giant avatar 15s, gold name in the sky 10s), massive shove |
 
 Every gift also shows the centre thank-you banner (avatar + `@username` + gift + value),
 makes the gifter's fighter do a power attack, and visibly shoves the crown. Gift power is
@@ -275,7 +317,7 @@ doubled for the team that's losing (**COMEBACK x2**) and during a **SHARE BOOST 
 ## 4. Layout (what viewers see)
 
 - **Top:** RED vs BLUE wins score + big crown-progress bar + round timer (last 10s pulses red).
-- **Under it, permanently:** "💬 Comment RED or BLUE to join! 🎁 Gift a ROSE to attack! ❤️ Tap to push!"
+- **Under it, permanently:** "💬 Comment RED or BLUE to join! 💸 Send a Super Chat to attack! 👍 Like to push!" (TikTok mode shows the Rose version)
 - **Centre:** the golden crown on its platform between the RED and BLUE pits, both teams'
   fighters pushing (with `@username` pills), gift effects, COMEBACK / COMBO / NUKE banners.
 - **Right:** 👑 Top Gifters leaderboard (Top 3 this LIVE session — persists across rounds;
