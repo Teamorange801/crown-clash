@@ -70,14 +70,14 @@ panel (bottom-left) or your keyboard:
 
 | Key | Action |
 |-----|--------|
-| `1` | 🌹 Send Rose (1 coin) |
-| `2` | ⚡ Lightning Storm (25 coins) |
-| `3` | 🚀 Rocket Barrage (75 coins) |
-| `4` | 🐉 Dragon Cannon (299 coins, slow-mo) |
-| `5` | ☄️ Meteor Shower (750 coins) |
-| `6` | 👑 Galaxy / NUKE (1000 coins) |
-| `L` | ❤️ 100 likes (milestone push + heart rain) |
-| `F` | 👋 New follower (spawns a fighter) |
+| `1` | 💬 Super Chat $1 (25 coins) |
+| `2` | ⭐ Super Sticker $2 (50 coins) |
+| `3` | ❤️ Super Thanks $5 (125 coins) |
+| `4` | 💎 Mega Super Chat $10 (250 coins, dragon slow-mo) |
+| `5` | 🔥 Super Chat $25 (625 coins, meteor shower) |
+| `6` | 👑 Legend Drop $50 (1250 coins, NUKE) |
+| `L` | 👍 100 likes (milestone push + heart rain) |
+| `F` | 👋 New member (spawns a fighter) |
 | `B` / `N` | 💬 Someone comments BLUE / RED |
 | `S` | ↗️ Share (team gets SHARE BOOST x2 for 10s) |
 | `M` | 🔊 Mute / unmute |
@@ -86,22 +86,22 @@ panel (bottom-left) or your keyboard:
 
 **60-second test script**
 
-1. Click **🌹 Send Rose** — a thank-you banner with avatar + name pops centre-screen for ~3s,
-   the fighter attacks, petals burst, a lightning bolt hits the enemy side, and the crown shoves.
-2. Click **❤️ 100 Likes** — heart rain + "100 LIKES! +PUSH".
-3. Click **👑 Galaxy** — full-screen explosion, confetti cannons, the gifter becomes a giant
+1. Click **💬 Super Chat $1** — a thank-you banner with avatar + name pops centre-screen for ~3s,
+   the fighter attacks, sparks burst, a lightning bolt hits the enemy side, and the crown shoves.
+2. Click **👍 100 Likes** — heart rain + "100 LIKES! +PUSH".
+3. Click **👑 Legend Drop $50** — full-screen explosion, confetti cannons, the supporter becomes a giant
    crowned KING/QUEEN with their name in gold lights, and the crown gets a monster shove.
-4. Click **💬 Comment BLUE**, then spam **Rose** 3 times quickly from anyone → **COMBO x3 🔥**.
+4. Click **💬 Comment BLUE**, then spam **Super Chat $1** from anyone 3 times quickly → **COMBO x3 🔥**.
 5. Press `H` to hide the panel and see exactly what viewers will see.
 
 ---
 
-## 2. Add it to TikTok LIVE Studio / OBS as a Browser Source
+## 2. Add it to OBS (for YouTube Live) as a Browser Source
 
-1. Start a local server in the `crown-clash` folder (command above), or put `index.html`
-   anywhere your streaming PC can open it over HTTP.
-2. In **OBS**: *Sources → + → Browser*. In **TikTok LIVE Studio**: add a **Browser Source**
-   element the same way.
+1. Start a local server in the `crown-clash` folder (command above, or `./start-live.sh`),
+   or put `index.html` anywhere your streaming PC can open it over HTTP.
+2. In **OBS**: *Sources → + → Browser Source*. (TikTok LIVE Studio also works for the
+   optional TikTok mode — same Browser Source steps.)
 3. Set:
    - **URL:** `http://localhost:8000/index.html?clean=1`
      (`?clean=1` hides all DOM controls/buttons so only the game frame is on stream.
@@ -291,12 +291,12 @@ Tier names shown on stream are platform-aware (YouTube: Super Chat → Super Sti
 
 | Coins | Effect |
 |-------|--------|
-| 1–9 🌹 | **ROSE ATTACK** — burst from the gifter, lightning bolt on the enemy side, crown shove |
-| 10–49 ⚡ | **LIGHTNING STORM** — 5 strikes, screen shake, enemies knocked back |
-| 50–99 🚀 | **ROCKET BARRAGE** — rockets rain on the enemy pit |
-| 100–499 🐉 | **DRAGON CANNON** — dragon breath blast, 0.5s slow-motion, steals enemy progress |
-| 500–999 ☄️ | **METEOR SHOWER** — meteors + steals 15% of enemy progress |
-| 1000+ 💥👑 | **NUKE / LEGEND DROP** — full-screen explosion, confetti cannons, gifter crowned KING/QUEEN (giant avatar 15s, gold name in the sky 10s), massive shove |
+| 1–9 | **SUPER CHAT** (small) — burst from the supporter, bolt on the enemy side, crown shove |
+| 10–49 | **SUPER CHAT / SUPER STICKER** — lightning strikes, screen shake, enemies knocked back |
+| 50–99 | **SUPER STICKER / SUPER THANKS** — rockets rain on the enemy pit |
+| 100–499 | **SUPER THANKS / MEGA SUPER CHAT** — dragon breath blast, 0.5s slow-motion, steals enemy progress |
+| 500–999 | **MEGA SUPER CHAT** — meteors + steals 15% of enemy progress |
+| 1000+ 💥👑 | **LEGEND DROP** — full-screen explosion, confetti cannons, supporter crowned KING/QUEEN (giant avatar 15s, gold name in the sky 10s), massive shove |
 
 Every gift also shows the centre thank-you banner (avatar + `@username` + gift + value),
 makes the gifter's fighter do a power attack, and visibly shoves the crown. Gift power is
@@ -322,7 +322,7 @@ doubled for the team that's losing (**COMEBACK x2**) and during a **SHARE BOOST 
   fighters pushing (with `@username` pills), gift effects, COMEBACK / COMBO / NUKE banners.
 - **Right:** 👑 Top Gifters leaderboard (Top 3 this LIVE session — persists across rounds;
   ROUND MVP resets every round).
-- **Bottom:** live events ticker ("@mia sent a Rose 🌹", "👋 @kenji followed…").
+- **Bottom:** live events ticker ("@mia sent a Super Chat 💬 $5", "👋 @kenji became a member…").
 
 ## 5. Audio & TTS
 
@@ -334,7 +334,7 @@ clicking anywhere in the source once (or the panel buttons) unlocks it.
 TTS shout-outs are **off by default**; enable with the panel checkbox, key `T`, or `?tts=1`.
 The voice is a **robot boy**: the game picks an English *male* voice from your system's
 speech voices (e.g. Google UK English Male / Microsoft Guy / David where available) and
-delivers "Thank you, Mia! For the Rose!" at reduced pitch with a little intro blip —
+delivers "Thank you, Mia! For the Super Chat!" at reduced pitch with a little intro blip —
 no extra downloads needed. (Exact timbre depends on the voices your OS/browser ships.)
 
 ## 6. Troubleshooting
@@ -372,4 +372,4 @@ crown-clash/
 ```
 
 Gameplay can also be driven from the console for tinkering/testing:
-`CrownClash.handleGift({name:"Mia", giftName:"Rose", diamondCount:1, repeatCount:1, repeatEnd:true}, "simulate")`.
+`CrownClash.handleGift({name:"Mia", giftName:"Super Chat 💬 $1.00", diamondCount:25, repeatCount:1, repeatEnd:true}, "simulate")`.

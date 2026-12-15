@@ -176,7 +176,7 @@
       </div>
       <p class="hint">Run <b>npx tiklive</b> (or the tiklive desktop app) on your streaming PC, enter your
         TikTok username there, then Connect above. Saved automatically. See README §3.</p>
-      <div class="plabel">🎁 Gifts — test every tier</div>
+      <div class="plabel">💸 Super Chats & payments — test every tier</div>
       <div class="grid">
         <button type="button" class="gbtn g-rose"   data-sim="rose">💬 Super Chat $1<small>25 coins · key 1</small></button>
         <button type="button" class="gbtn g-light"  data-sim="lightning">⭐ Super Sticker $2<small>50 coins · key 2</small></button>
@@ -294,6 +294,17 @@ function cleanName(raw) {
   let n = String(raw == null ? "" : raw).replace(/^@+/, "").replace(/\s+/g, " ").trim();
   if (!n) n = "Someone";
   return n.length > 22 ? n.slice(0, 22) : n;
+}
+function fmtGiftValue(coins) {
+  // on-stream value label: dollars on YouTube ($1 Super Chat = 25 coins), coins on TikTok
+  if (typeof G !== "undefined" && G.platform === "youtube") {
+    const usd = coins / 25;
+    let s = usd.toFixed(2);
+    if (s.endsWith(".00")) s = s.slice(0, -3);
+    else if (s.endsWith("0")) s = s.slice(0, -1);
+    return "$" + s;
+  }
+  return fmtNum(coins) + " 🪙";
 }
 function fmtNum(n) {
   n = Math.round(n);
@@ -686,7 +697,7 @@ function triggerGiftFX(tierIdx, p, o) {
   // thank-you banner (~3s, big, centred) — replaced/extended by rapid gifts
   G.thank = { name: p.name, avatarUrl: p.avatarUrl, giftName: o.giftName, coins: o.displayCoins,
     tierIdx, team: p.team, start: T, until: T + 3 };
-  if (o.complete !== false) addTicker("@" + p.name + " sent " + o.giftName + " " + tier.emoji + " (" + fmtNum(o.displayCoins) + " 🪙)", TEAM[p.team].light);
+  if (o.complete !== false) addTicker("@" + p.name + " sent " + o.giftName + " " + tier.emoji + " (" + fmtGiftValue(o.displayCoins) + ")", TEAM[p.team].light);
   ttsThank(p.name, o.giftName);
 
   // --- tier spectacle (skipped/reduced when throttled) ---
@@ -1291,7 +1302,10 @@ function updateBots(rawDt) {
   } else if (roll < .62) { // likes
     handleLike({ name: b.name }, randi(4, 26), "bot");
   } else if (roll < .72) { // occasional rose from a bot
-    handleGift({ name: b.name, giftName: "Rose", diamondCount: 1, repeatCount: 1, repeatEnd: true }, "bot");
+    if (G.platform === "youtube")
+      handleGift({ name: b.name, giftName: "Super Chat 💬 $1.00", diamondCount: 25, repeatCount: 1, repeatEnd: true }, "bot");
+    else
+      handleGift({ name: b.name, giftName: "Rose", diamondCount: 1, repeatCount: 1, repeatEnd: true }, "bot");
   } else if (roll < .82) { // a fresh bot soldier trickles in
     const nm = nextUnusedBotName();
     if (nm) ensurePlayer(nm, Math.random() < .5 ? "red" : "blue", { isBot: true });
@@ -2273,7 +2287,7 @@ function drawLeaderboard() {
   const x = 724, y = 322, w = 332, h = 302;
   ctx.fillStyle = "rgba(6,6,22,.78)"; rr(x, y, w, h, 24); ctx.fill();
   ctx.strokeStyle = "rgba(255,215,94,.6)"; ctx.lineWidth = 3; ctx.stroke();
-  text("👑 TOP GIFTERS", x + w / 2, y + 38, { size: 31, color: "#ffd75e", glow: "rgba(255,190,40,.6)", glowBlur: 10 });
+  text(G.platform === "youtube" ? "👑 TOP SUPPORTERS" : "👑 TOP GIFTERS", x + w / 2, y + 38, { size: 31, color: "#ffd75e", glow: "rgba(255,190,40,.6)", glowBlur: 10 });
   const leaders = sessionLeaders();
   if (!leaders.length) {
     text(G.platform === "youtube" ? "Send a Super Chat to lead!" : "Gift a 🌹 to lead!", x + w / 2, y + 150, { size: 27, color: "#fff" });
@@ -2289,7 +2303,7 @@ function drawLeaderboard() {
     ctx.fillText(String(i + 1), x + 38, ry + 1);
     drawAvatarCircle(x + 86, ry, 24, s.name, s.avatarUrl, hashStr(s.key) % 360, null);
     text(truncate("@" + s.name, 13), x + 122, ry - 2, { size: 25, align: "left", color: i === 0 ? "#ffd75e" : "#fff" });
-    text(fmtNum(s.coins) + " 🪙", x + w - 18, ry + 24, { size: 21, align: "right", color: "#ffd75e", stroke: false });
+    text(fmtGiftValue(s.coins), x + w - 18, ry + 24, { size: 21, align: "right", color: "#ffd75e", stroke: false });
     if (i === 0) text("👑", x + w - 40, ry - 26, { size: 30 });
   });
 }
@@ -2332,7 +2346,7 @@ function drawThankBanner() {
   text("THANK YOU!", x + 190, y + 44, { size: 33, align: "left", color: "#ffd75e" });
   const nameStr = "@" + truncate(b.name, 16);
   text(nameStr, x + 190, y + 96, { size: fitSize(nameStr, 430, 52), align: "left", color: "#fff" });
-  text(tier.emoji + " " + truncate(String(b.giftName), 18) + "  ·  " + fmtNum(b.coins) + " 🪙", x + 190, y + 142, { size: 30, align: "left", color: team.light });
+  text(tier.emoji + " " + truncate(String(b.giftName), 18) + "  ·  " + fmtGiftValue(b.coins), x + 190, y + 142, { size: 30, align: "left", color: team.light });
   text(tier.emoji, x + w - 78, y + h / 2 - 8, { size: 86, stroke: false });
   text(tier.name, x + w - 78, y + h - 32, { size: fitSize(tier.name, 170, 24), color: "#ffd75e" });
   ctx.restore();
@@ -2369,7 +2383,7 @@ function drawCountdownAndMVP() {
     text("🏆 ROUND MVP", x + 195, y + 52, { size: 38, align: "left", color: "#ffd75e" });
     const ns = "@" + truncate(G.mvp.name, 16);
     text(ns, x + 195, y + 112, { size: fitSize(ns, 470, 54), align: "left", color: "#fff" });
-    text(fmtNum(G.mvp.roundPts) + " pts  ·  " + fmtNum(G.mvp.roundCoins) + " 🪙 gifted", x + 195, y + 168, { size: 29, align: "left", color: TEAM[G.mvp.team].light });
+    text(fmtNum(G.mvp.roundPts) + " pts  ·  " + (G.platform === "youtube" ? fmtGiftValue(G.mvp.roundCoins) + " supported" : fmtNum(G.mvp.roundCoins) + " 🪙 gifted"), x + 195, y + 168, { size: 29, align: "left", color: TEAM[G.mvp.team].light });
     drawCrownShape(x + w - 78, y + 52, 92, Math.sin(T * 3) * .08, .5);
   }
 }
